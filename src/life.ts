@@ -14,7 +14,7 @@ import {
   hollow,
   noise,
   phase,
-  rage,
+  progress,
   rnd,
   shed,
   site,
@@ -172,7 +172,7 @@ export let raining = 0;
 /** How much stone went to dust in the last tick. */
 export let fallen = 0;
 
-// Where creeper likes it. It takes the best places first and the rest within a few years.
+// Where creeper likes it. It takes the best places first and the rest over the years.
 function habitat(x: number, y: number): number {
   return 0.62 * noise(x, y, 16, 1) + 0.38 * noise(x, y, 6, 2) + ((g.sea - y) / g.sea) * 0.2;
 }
@@ -199,7 +199,8 @@ function creep(p: number, yrs: number): void {
   const { w, t, age, aux, green, sea } = g;
   // It grows from spring to early autumn.
   const vigour = p < 0.25 ? 1 : p < 0.5 ? 0.8 : p < 0.68 ? 0.3 : 0;
-  const cover = Math.min(0.9, 0.3 + yrs * 0.035) + rage() * 0.3;
+  // It also takes the walls at an even pace: a fifth of them at first, all of them by year 35.
+  const cover = 0.22 + 0.8 * Math.min(1, yrs / 35);
   const n = (w * sea) / 40;
   for (let k = 0; k < n; k++) {
     const x = 1 + ((rnd() * (w - 2)) | 0);
@@ -346,17 +347,33 @@ function weather(p: number): void {
   }
 }
 
-// Roots work on the stone that lies buried. Where it touches soil it rots away from the outside in: a quarter of
-// it is left as soil, the rest is gone, and what lay on top comes down.
-function undermine(fury: number): void {
+// The top of a tall tower comes down in one piece.
+function topple(): void {
+  const { w, t } = g;
+  let best = -1;
+  let top = g.h;
+  for (let k = 0; k < 3; k++) {
+    const x = site.x0 + ((rnd() * (site.x1 - site.x0 + 1)) | 0);
+    const y = ground(x);
+    if (y < top && t[y * w + x] === STONE) {
+      top = y;
+      best = y * w + x;
+    }
+  }
+  if (best >= 0) bite(4 + rnd() * 3, best);
+}
+
+// Roots work on the stone that lies buried. Where soil lies against it or on it, it rots away from the outside
+// in: a quarter of it is left as soil, the rest is gone, and what lay on top comes down.
+function undermine(gain: number): void {
   const { w, t, age, aux, green, sea } = g;
-  const n = ((site.x1 - site.x0) * sea * fury) / 60;
+  const n = ((site.x1 - site.x0) * sea * Math.min(2, gain)) / 400;
   for (let k = 0; k < n; k++) {
     const x = site.x0 + ((rnd() * (site.x1 - site.x0 + 1)) | 0);
     const y = 1 + ((rnd() * (sea + 3)) | 0);
     const i = y * w + x;
     if (t[i] !== STONE) continue;
-    if (t[i - 1] !== SAND && t[i + 1] !== SAND && t[i - w] !== SAND && t[i + w] !== SAND) continue;
+    if (t[i - 1] !== SAND && t[i + 1] !== SAND && t[i - w] !== SAND) continue;
     if (rnd() < 0.5) continue;
     t[i] = rnd() < 0.25 ? SAND : AIR;
     age[i] = 0;
@@ -443,21 +460,23 @@ function fauna(yrs: number): void {
 export function step(): void {
   const p = phase();
   const yrs = years();
-  const fury = rage();
+  const fury = progress();
   creep(p, yrs);
   forest(p, fury);
   weather(p);
   fauna(yrs);
 
-  // The temple gets one quiet summer. After that cracks, holes and falls come more often, and bigger, with age,
-  // and most of all when the frost lets go in spring.
+  // The temple gets one quiet summer. After that it comes down at an even pace: g.wear says how hard everything
+  // has to work to keep it on schedule. Cracks and falls come most when the frost lets go in spring.
   if (yrs > 0.3) {
     const thaw = p < 0.2 ? 1.7 : 1;
     if (g.tick % 120 === 0) survey();
-    if (rnd() < (Math.min(30, 6 + yrs * 1.5) * (1 + 3 * fury) * thaw * g.wear) / YEAR) crack();
-    if (g.holes < 0.1 + 0.3 * fury && rnd() < (Math.min(20, 4 + yrs) * (1 + 2 * fury) * thaw) / YEAR) hollow();
-    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * (1 + 3 * fury) * thaw * g.wear) / YEAR) bite(Math.min(3, 0.8 + yrs * 0.15) + 4 * fury);
-    if (fury > 0 && g.wear > 0) undermine(fury);
+    if (rnd() < (Math.min(30, 6 + yrs * 1.5) * thaw * Math.min(2, g.wear)) / YEAR) crack();
+    if (g.holes < 0.1 + 0.3 * fury && rnd() < (Math.min(20, 4 + yrs) * thaw) / YEAR) hollow();
+    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * thaw * g.wear) / YEAR) bite(Math.min(3, 0.8 + yrs * 0.15) + 2 * fury);
+    if (g.wear > 0) undermine(g.wear);
+    // Every second spring one of the tallest towers loses its top.
+    if (g.tick % (2 * YEAR) === YEAR + 60) topple();
   }
   dust();
 

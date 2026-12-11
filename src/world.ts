@@ -32,7 +32,7 @@ export const g = {
   green: new Uint8Array(0), // creeper on a wall, or on the air next to one. It stays where it grew.
   tick: 0,
   fell: 0, // stone cells that dropped in the last tick
-  wear: 1, // how fast the temple still loses stone: 1 at first, 0 once what is left will stand
+  wear: 1, // how hard the weather works on the stone: 0 when the temple is ahead of its schedule, up to 4 behind
   holes: 0, // the share of its face that has fallen in
 };
 
@@ -86,12 +86,12 @@ export function years(): number {
   return g.tick / YEAR;
 }
 
-/**
- * For forty years nature takes its time. Then it stops holding back: this goes from 0 at year 40 to 1 at year 85,
- * and by then there is next to nothing left of the temple.
- */
-export function rage(): number {
-  return Math.max(0, Math.min(1, (years() - 40) / 45));
+/** The year by which there is next to nothing left of the temple. */
+export const END = 50;
+
+/** How far the temple is on its way out: 0 after its first summer, 1 at the end. It goes at an even pace. */
+export function progress(): number {
+  return Math.max(0, Math.min(1, (years() - 0.5) / (END - 0.5)));
 }
 
 /**
@@ -337,9 +337,8 @@ export function erect(): void {
 }
 
 /**
- * Takes stock of the temple. It loses stone fast at first and more slowly as it shrinks. For forty years about
- * three quarters of it stay standing, so the towers can still be told apart under the green. After that the
- * share that may stand comes down to almost nothing.
+ * Takes stock of the temple and keeps it on schedule. The share of stone that should be left comes down in a
+ * straight line. With more than that standing, everything that wears stone away works harder. With less, it rests.
  */
 export function survey(): void {
   const { t, aux } = g;
@@ -350,8 +349,8 @@ export function survey(): void {
     stone++;
     if ((aux[i]! & 32) !== 0) holes++;
   }
-  const floor = 0.75 - 0.72 * rage();
-  g.wear = Math.max(0, Math.min(1, (stone / site.stone - floor) / 0.2));
+  const due = 1 - 0.97 * progress();
+  g.wear = Math.max(0, Math.min(4, (stone / site.stone - due) * 30));
   g.holes = holes / Math.max(1, stone);
 }
 
@@ -417,13 +416,13 @@ export function hollow(): void {
 
 /**
  * A piece of the temple comes loose. A fifth of it lands as rubble, a few blocks stay whole, the rest is dust.
- * Cracked and overgrown places go first.
+ * Cracked and overgrown places go first, unless the place is given.
  */
-export function bite(reach: number): void {
+export function bite(reach: number, at = -1): void {
   const { w, h, t, age, aux, green } = g;
-  let best = -1;
+  let best = at;
   let score = -1;
-  for (let k = 0; k < 10; k++) {
+  for (let k = 0; k < 10 && at < 0; k++) {
     const i = exposed();
     if (i < 0) continue;
     const s = ((aux[i]! & 64) !== 0 ? 2.5 : 0) + (green[i]! > 0 ? 0.8 : 0) + rnd() * 3;
@@ -532,8 +531,8 @@ export function step(): void {
   const p = phase();
   // Frost works on the stone from late autumn to early spring.
   const frost = p > 0.7 || p < 0.12 ? 2 : 1;
-  // In the end even a flat wall does not hold.
-  const face = FACE + rage() * 0.0005;
+  // The older it gets, the less a flat wall holds.
+  const face = FACE + progress() * 0.0005;
   if ((tick & 1) === 1) support();
   let fell = 0;
 
