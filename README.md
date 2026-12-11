@@ -7,19 +7,22 @@ Day 11 of [Advent of AI Slop](https://advent-of-slop.quesma.com): "Building monu
 A monument to nature, made by leaving a monument alone. A stone palace stands on a small island with nobody in it.
 The years go by and everything else moves in.
 
-- Creeper climbs the walls from the ground. One kind turns red in autumn and drops its leaves, the other is ivy
-  and stays green.
-- Bushes and birches seed on the roofs, a wood grows around the foot.
-- Cracks run through the stone, patches of the face fall in, corners and whole pieces break off and land as
-  rubble. Grass grows on the rubble.
+- Creeper climbs the walls from the ground and lets strands down from the ledges. One kind turns red in autumn
+  and drops its leaves, the other is ivy and stays green.
+- Bushes, birches and oaks seed on the roofs, a wood grows around the foot. Nothing prunes the trees, so they
+  get a cell taller every year, and their roots crack the stone they stand on.
+- Cracks run through the stone, patches of the face fall in, corners and whole pieces break off. Most of it
+  falls as dust, the rest lands as rubble. Grass and flowers grow on the rubble.
 - Rain collects in pools on the roofs. In winter it snows, the pools freeze, the trees are bare.
-- Hares come first, then a fox, deer and wild boar. A stork nests on the left tower from spring to late summer.
+- Hares come first, then a fox, deer and wild boar. Nobody keeps their numbers down either. Storks nest on the
+  two side towers from spring to late summer, while the towers stand.
 - The sun is higher and the days are longer in summer.
 
-About seven tenths of the palace stay standing for good, as a ruin under the green.
+After ten years the palace is mostly green. After twenty-five it is a wooded hill with windows in it. About four
+tenths of the stone are still there underneath.
 
 In Poland a _pomnik przyrody_ ("monument of nature") is the legal name for a protected old tree or boulder, marked
-with a small plaque. The oldest tree on the island carries one. After 25 years the palace gets one too.
+with a small plaque. The oldest tree on the island carries one. After 15 years the palace gets one too.
 
 The palace is modelled on the outline of the Pałac Kultury i Nauki in Warszawa.
 
@@ -36,12 +39,13 @@ The land is a grid of cells: air, stone, loose ground, water, muddy water and be
 
 - **Stone** holds if it stands on the ground or on stone that holds, or sticks out from it by no more than six
   cells. Flat walls last. Corners, ledges and cracked stone crumble, faster in frost. Now and then a larger piece
-  comes loose: a fifth of it lands as rubble, the rest is dust. The losses slow down as the palace shrinks.
+  comes loose: a fifth of it lands as rubble, the rest is dust. The losses slow down as the palace shrinks and
+  stop when four tenths of it are left.
 - **Loose ground** falls and slides like sand. Ground that has been at rest for a few seconds grows grass.
 - **Water** comes from the clouds, runs downhill, takes a grain along now and then, soaks into loose ground and
   stands on stone. The sea at both edges keeps its level.
-- **Creeper** is a layer over the cells. It spreads from grass and from its own edge, mostly upward, only where
-  there is a wall to hold on to, and takes the best places first.
+- **Creeper** is a layer over the cells. It spreads from grass and from its own edge, mostly upward, where
+  there is a wall to hold on to or creeper to hang from, and takes the best places first.
 - **Trees and animals** are not cells. Trees seed on grass and on old roofs. Animals walk along the ground and
   turn back at water and at steps higher than two cells.
 
@@ -59,8 +63,9 @@ are filtered noise and sine waves from the Web Audio API.
 The task of the day asked for a monument to someone or something you are grateful for, and the request was a
 monument to nature. The first version asked the visitor to draw a monument that then weathered into a mountain.
 That was hard to understand, so it became a finished building that nature takes over on its own, with seasons and
-a speed control. The agent wrote the simulation, the drawing and the sounds, and tested long runs of the clock and
-the controls in headless Chrome at desktop and phone sizes. Nobody listened to the sounds before it was published.
+a speed control. A second round made the takeover about twice as fast and let it get out of hand. The agent wrote
+the simulation, the drawing and the sounds, and tested long runs of the clock and the controls in headless Chrome
+at desktop and phone sizes. Nobody listened to the sounds before it was published.
 
 ## Development
 

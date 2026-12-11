@@ -1,6 +1,6 @@
 // One pixel per cell, drawn into an image the size of the grid. The canvas is scaled up by CSS.
-import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, ground, phase, site, snowAbove, years } from './world';
-import { BIRCH, BOAR, BUSH, DEER, FOX, beasts, birds, clouds, flakes, flock, storkHome, trees } from './life';
+import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, ground, phase, site, snowAbove } from './world';
+import { BIRCH, BOAR, BUSH, DEER, FOX, beasts, birds, clouds, debris, flakes, flock, nestOn, storksHome, trees } from './life';
 
 let img = new ImageData(1, 1);
 let px = new Uint32Array(img.data.buffer);
@@ -309,11 +309,12 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
   const iv1 = out[1]!;
   const iv2 = out[2]!;
   const full = leaves(p);
+  const flowers = p > 0.08 && p < 0.5;
 
   // Creeper on one cell: true if it drew something.
   const creeper = (x: number, y: number, v: number): boolean => {
     const hsh = hash(x, y);
-    if ((hsh & 255) >= v * 0.84) return false;
+    if ((hsh & 255) >= v * 0.92) return false;
     const s = 0.82 + ((hsh >> 8) & 3) * 0.09;
     // Each kind keeps to its own patches.
     if (Math.sin(x * 0.13 + Math.sin(y * 0.09) * 2) + Math.sin(y * 0.11 + x * 0.05) > 0) {
@@ -342,7 +343,7 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
         sd = 0;
         above = AIR;
         const v = green[i]!;
-        if (v > 0 && (t[i - 1] === STONE || t[i + 1] === STONE || t[i + w] === STONE || t[i - w] === STONE)) creeper(x, y, v);
+        if (v > 0) creeper(x, y, v);
         continue;
       }
       const snowy = (sea - y) / sea > so;
@@ -392,8 +393,8 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
       let done = false;
       if (cell === STONE) {
         const a = age[i]!;
-        // Clean stone goes grey and stained over ten years or so.
-        const f = a >= 4000 ? 1 : a / 4000;
+        // Clean stone goes grey and stained over five years or so.
+        const f = a >= 2000 ? 1 : a / 2000;
         const joint = (aux[i]! & 1) === 1;
         const fresh = 208 + n * 3 - (joint ? 40 : 0);
         const worn = 158 + n * 5 - (joint ? 28 : 0);
@@ -432,7 +433,12 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
       } else if (cell === SAND) {
         if (sd === 0) turf = above === AIR && y < sea && age[i]! > VEG;
         const heap = y < site.base;
-        if (sd === 0 && turf) {
+        if (sd === 0 && turf && flowers && !white && hash(x, y) % 9 === 0) {
+          const kind = hash(y, x) & 3;
+          r = kind === 0 ? 244 : kind === 1 ? 246 : kind === 2 ? 238 : 170;
+          gr = kind === 0 ? 212 : kind === 1 ? 244 : kind === 2 ? 140 : 120;
+          b = kind === 0 ? 60 : kind === 1 ? 234 : kind === 2 ? 184 : 224;
+        } else if (sd === 0 && turf) {
           r = gr0 + n * 4;
           gr = gr1 + n * 5;
           b = gr2 + n * 2;
@@ -543,7 +549,9 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
       ry = Math.max(1, hh * 0.42);
       cy = base - hh;
       for (let j = 1; j <= hh; j++) put(x, base - j, 92, 64, 42);
-      if (hh >= 9) for (let j = 1; j <= 3; j++) put(x + 1, base - j, 78, 54, 36);
+      // Old trees have trunks to match.
+      if (hh >= 9) for (let j = 1; j <= (hh >= 16 ? hh - 3 : 3); j++) put(x + 1, base - j, 78, 54, 36);
+      if (hh >= 20) for (let j = 1; j <= 5; j++) put(x - 1, base - j, 84, 58, 38);
     }
     if (dens < 1) bare(x, base, hh, tr.kind, snowy);
     const ty = Math.ceil(ry);
@@ -568,11 +576,13 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
     }
   }
 
-  // The stork's nest on the left tower, and the stork when it is home.
-  const ny = ground(site.nest);
-  if (years() > 1 && t[ny * w + site.nest] === STONE) {
-    for (let dx = -2; dx <= 2; dx++) put(site.nest + dx, ny - 1, INK.n![0], INK.n![1], INK.n![2]);
-    if (storkHome()) sprite(STORK, site.nest, ny - 1, 1, false);
+  // A stork's nest on each side tower, and the storks when they are home.
+  for (let s = 0; s < 2; s++) {
+    const nx = s === 0 ? site.nest : site.nest2;
+    if (!nestOn(nx)) continue;
+    const ny = ground(nx);
+    for (let dx = -2; dx <= 2; dx++) put(nx + dx, ny - 1, INK.n![0], INK.n![1], INK.n![2]);
+    if (storksHome()) sprite(STORK, nx, ny - 1, s === 0 ? 1 : -1, false);
   }
 
   const winter = snowFrac < 0.2;
@@ -581,6 +591,7 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
     sprite(SHAPES[b.kind]!, Math.round(b.x), b.y - hop, b.dir, winter);
   }
 
+  for (const d of debris) put(Math.round(d.x), Math.round(d.y), 196, 190, 176);
   for (const f of flakes) blend(Math.round(f.x), Math.round(f.y), 255, 255, 255, 0.9);
 
   c.putImageData(img, 0, 0);

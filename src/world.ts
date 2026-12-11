@@ -14,9 +14,9 @@ export const YEAR = 1440;
 export const VEG = 70;
 const OLD = 60000;
 // Steps of exposure before new stone starts to give.
-const FRESH = 300;
+const FRESH = 100;
 // Chances, per step of four ticks, that an exposed cell of stone comes loose.
-const CORNER = 0.00023;
+const CORNER = 0.0006;
 const FACE = 0.000004;
 const CRACKED = 0.004;
 const ERODE = 0.012;
@@ -37,10 +37,13 @@ export const g = {
 };
 
 /**
- * Where the palace stands: its columns, its middle, the row under its floor, its unit of size, the stork's tower,
- * and how many cells of stone it was built of.
+ * Where the palace stands: its columns, its middle, the row under its floor, its unit of size, the storks' two
+ * towers, and how many cells of stone it was built of.
  */
-export const site = { x0: 0, x1: 0, cx: 0, base: 0, u: 1, nest: 0, stone: 1 };
+export const site = { x0: 0, x1: 0, cx: 0, base: 0, u: 1, nest: 0, nest2: 0, stone: 1 };
+
+/** Cells where stone has just gone to dust. Whoever draws the dust empties the list. */
+export const shed: number[] = [];
 
 let mark = new Uint8Array(0);
 let stack = new Int32Array(0);
@@ -136,6 +139,7 @@ export function build(w: number, h: number): { dx: number; dy: number } {
     site.x1 += dx;
     site.cx += dx;
     site.nest += dx;
+    site.nest2 += dx;
     site.base += dy;
   }
   g.w = w;
@@ -196,6 +200,7 @@ export function erect(): void {
   site.cx = cx;
   site.u = u;
   site.nest = cx - Math.round(19 * u);
+  site.nest2 = cx + Math.round(19 * u);
   let base = h;
   for (let x = site.x0; x <= site.x1; x++) base = Math.min(base, surface(x));
   site.base = base;
@@ -259,7 +264,7 @@ export function erect(): void {
 }
 
 /**
- * Takes stock of the palace. It loses stone fast at first and more slowly as it shrinks, and about seven tenths
+ * Takes stock of the palace. It loses stone fast at first and more slowly as it shrinks, and about four tenths
  * of it stay standing for good.
  */
 export function survey(): void {
@@ -271,7 +276,7 @@ export function survey(): void {
     stone++;
     if ((aux[i]! & 32) !== 0) holes++;
   }
-  g.wear = Math.max(0, Math.min(1, (stone / site.stone - 0.7) / 0.25));
+  g.wear = Math.max(0, Math.min(1, (stone / site.stone - 0.4) / 0.4));
   g.holes = holes / Math.max(1, stone);
 }
 
@@ -287,10 +292,10 @@ function exposed(): number {
   return -1;
 }
 
-/** A crack starts at the face of a wall and runs into it, mostly down. */
-export function crack(): void {
+/** A crack starts at the face of a wall, or under a root, and runs into the stone, mostly down. */
+export function crack(from = -1): void {
   const { w, h, t, aux } = g;
-  const i0 = exposed();
+  const i0 = from >= 0 ? from : exposed();
   if (i0 < 0) return;
   let x = i0 % w;
   let y = (i0 / w) | 0;
@@ -365,6 +370,7 @@ export function bite(reach: number): void {
       if (fate > 0.9) continue;
       green[i] = 0;
       t[i] = fate < 0.2 ? SAND : AIR;
+      if (fate >= 0.2) shed.push(i);
       age[i] = 0;
       aux[i] = (rnd() * 256) | 0;
     }
@@ -494,7 +500,11 @@ export function step(): void {
         const chance = (aux[i]! & 64) !== 0 ? CRACKED : n >= 2 ? CORNER * (n - 1) * (n - 1) : FACE;
         if (rnd() < chance * (1 + wet) * frost * g.wear) {
           // A fifth of it is left as rubble. The rest is dust.
-          t[i] = rnd() < 0.2 ? SAND : AIR;
+          if (rnd() < 0.2) t[i] = SAND;
+          else {
+            t[i] = AIR;
+            shed.push(i);
+          }
           age[i] = 0;
           aux[i] = (rnd() * 256) | 0;
         }

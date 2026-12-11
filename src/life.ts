@@ -1,6 +1,26 @@
 // What moves in on its own: creeper, trees, animals, clouds and snow. It also sets off the cracks and the falls,
 // because they come with the years.
-import { AIR, SAND, STONE, VEG, WATER, YEAR, bite, crack, g, ground, hollow, phase, rnd, site, snowAbove, surface, survey, years } from './world';
+import {
+  AIR,
+  SAND,
+  STONE,
+  VEG,
+  WATER,
+  YEAR,
+  bite,
+  crack,
+  g,
+  ground,
+  hollow,
+  phase,
+  rnd,
+  shed,
+  site,
+  snowAbove,
+  surface,
+  survey,
+  years,
+} from './world';
 
 export const OAK = 0;
 export const SPRUCE = 1;
@@ -11,7 +31,8 @@ export interface Tree {
   x: number;
   y: number; // the ground cell it stands on
   h: number;
-  max: number;
+  max: number; // as tall as it can be this year
+  cap: number; // as tall as it will ever be
   kind: number;
   seed: number;
   age: number;
@@ -51,20 +72,23 @@ export const clouds: Cloud[] = [];
 export const birds: Bird[] = [];
 export const beasts: Beast[] = [];
 export const flakes: { x: number; y: number; vx: number }[] = [];
+export const debris: { x: number; y: number; vx: number; vy: number }[] = [];
 export const flock = { x: -40, y: 30, dir: 1, wait: 600 };
 
 /** Ticks a tree has to stand before it is old enough for the plaque. */
 export const VENERABLE = YEAR * 4;
 
-// Pace of each animal, in cells a tick, and the year from which it shows up.
+// Pace of each animal, in cells a tick, the year from which it shows up, and how many there are at first.
+// Nobody keeps their numbers down, so there is one more of each every few years.
 const PACE = [0.05, 0.04, 0.08, 0.1];
-const FROM = [5, 8, 3, 0.6];
-const MOST = [3, 2, 1, 3];
+const FROM = [3, 5, 2, 0.4];
+const FEW = [2, 2, 1, 3];
+const MANY = [8, 7, 3, 9];
 
 let occ = new Uint8Array(0);
 
 function plant(x: number, y: number, kind: number, max: number, h: number, age: number): void {
-  trees.push({ x, y, h, max, kind, seed: (rnd() * 65536) | 0, age });
+  trees.push({ x, y, h, max, cap: max * (kind === BUSH ? 1.7 : 2.3), kind, seed: (rnd() * 65536) | 0, age });
 }
 
 /** The first trees, the clouds and the birds. */
@@ -75,6 +99,7 @@ export function settle(): void {
   birds.length = 0;
   beasts.length = 0;
   flakes.length = 0;
+  debris.length = 0;
   // An old oak beside the palace, and a few young trees around it.
   const ox = site.x0 - 9;
   if (surface(ox) < sea) plant(ox, surface(ox), OAK, 14, 14, VENERABLE * 3);
@@ -120,6 +145,7 @@ export function shift(dx: number, dy: number): void {
     c.y = g.sea * (0.1 + ((c.seed % 100) / 100) * 0.26);
   }
   flakes.length = 0;
+  debris.length = 0;
   flock.y += dy;
 }
 
@@ -130,16 +156,21 @@ export function monument(): Tree | null {
   return best;
 }
 
-/** Storks are on the nest from spring to the end of summer, while their tower stands. */
-export function storkHome(): boolean {
+/** A tower has a nest while its top is stone. Storks are on it from spring to the end of summer. */
+export function nestOn(x: number): boolean {
+  return years() > 0.6 && g.t[ground(x) * g.w + x] === STONE;
+}
+export function storksHome(): boolean {
   const p = phase();
-  return years() > 1 && p > 0.05 && p < 0.56 && g.t[ground(site.nest) * g.w + site.nest] === STONE;
+  return p > 0.05 && p < 0.56;
 }
 
 /** How hard it is raining, 0 to 1. */
 export let raining = 0;
+/** How much stone went to dust in the last tick. */
+export let fallen = 0;
 
-// Where creeper likes it. It takes the best places first and the rest over the years.
+// Where creeper likes it. It takes the best places first and the rest within a few years.
 function habitat(x: number, y: number): number {
   return (
     0.5 +
@@ -149,36 +180,60 @@ function habitat(x: number, y: number): number {
   );
 }
 
+// Creeper here has stone to hold on to.
+function holds(i: number): boolean {
+  const { w, t } = g;
+  return t[i] === STONE || (t[i] === AIR && (t[i - 1] === STONE || t[i + 1] === STONE || t[i + w] === STONE || t[i - w] === STONE));
+}
+
+// A strand may hang in the air up to seven cells below creeper that holds on.
+function hangs(i: number): boolean {
+  const { w, t, green } = g;
+  if (t[i] !== AIR) return false;
+  for (let k = 1; k <= 7; k++) {
+    const j = i - k * w;
+    if (j < 0 || green[j] === 0) return false;
+    if (holds(j)) return true;
+  }
+  return false;
+}
+
 function creep(p: number, yrs: number): void {
   const { w, t, age, aux, green, sea } = g;
-  // It grows from spring to early autumn and only keeps what has a wall to hold on to.
+  // It grows from spring to early autumn.
   const vigour = p < 0.25 ? 1 : p < 0.5 ? 0.8 : p < 0.68 ? 0.3 : 0;
-  const cover = Math.min(0.8, 0.26 + yrs * 0.014);
-  const n = (w * sea) / 80;
+  const cover = Math.min(0.9, 0.3 + yrs * 0.035);
+  const n = (w * sea) / 40;
   for (let k = 0; k < n; k++) {
     const x = 1 + ((rnd() * (w - 2)) | 0);
     const y = 1 + ((rnd() * (sea - 1)) | 0);
     const i = y * w + x;
-    const c = t[i];
-    const wall = c === STONE || (c === AIR && (t[i - 1] === STONE || t[i + 1] === STONE || t[i + w] === STONE || t[i - w] === STONE));
+    const wall = holds(i);
     const v = green[i]!;
     if (v > 0) {
-      if (!wall) green[i] = 0;
-      else if (vigour > 0 && v < 250) green[i] = v + 5;
+      if (!wall && !hangs(i)) green[i] = 0;
+      else if (vigour > 0 && v < 248) green[i] = v + 8;
       continue;
     }
-    if (!wall || vigour === 0 || habitat(x, y) > cover) continue;
+    if (vigour === 0) continue;
+    if (!wall) {
+      // Strands let themselves down from ledges, in some columns.
+      if ((x * 7 + 3) % 5 < 2 && green[i - w]! > 60 && hangs(i) && rnd() < 0.2 * vigour) green[i] = 1;
+      continue;
+    }
+    if (habitat(x, y) > cover) continue;
+    const c = t[i];
     let chance = 0;
-    if (green[i + w]! > 0 || green[i + w - 1]! > 0 || green[i + w + 1]! > 0 || green[i - 1]! > 0 || green[i + 1]! > 0) chance = 0.5;
-    else if (green[i - w]! > 0) chance = 0.12;
+    if (green[i + w]! > 0 || green[i + w - 1]! > 0 || green[i + w + 1]! > 0 || green[i - 1]! > 0 || green[i + 1]! > 0) chance = 0.6;
+    else if (green[i - w]! > 0) chance = 0.2;
     else if (
       (t[i + w] === SAND && age[i + w]! > VEG) ||
       (t[i - 1] === SAND && age[i - 1]! > VEG) ||
       (t[i + 1] === SAND && age[i + 1]! > VEG)
     )
-      chance = 0.35;
-    else if (c === AIR && t[i + w] === STONE && age[i + w]! > 400) chance = 0.004;
-    else if (c === STONE && (aux[i]! & 64) !== 0) chance = 0.02;
+      chance = 0.4;
+    else if (c === AIR && t[i + w] === STONE && age[i + w]! > 150) chance = 0.01;
+    else if (c === STONE && (aux[i]! & 64) !== 0) chance = 0.05;
     if (rnd() < chance * vigour) green[i] = 1;
   }
 }
@@ -199,28 +254,35 @@ function forest(p: number): void {
       continue;
     }
     tr.age++;
-    if (p < 0.6) tr.h = Math.min(tr.max, tr.h + (tr.max - tr.h) * 0.0014 + 0.002);
+    if (p < 0.6) {
+      // Nothing prunes them: every year a tree may be a cell taller than the last.
+      tr.max = Math.min(tr.cap, tr.max + 0.0012);
+      tr.h = Math.min(tr.max, tr.h + (tr.max - tr.h) * 0.0025 + 0.003);
+    }
+    // Roots split the stone they stand on.
+    if (under === STONE && rnd() < 1.2 / YEAR) crack(tr.y * w + tr.x);
     occ[tr.x] = tr.kind === BUSH ? 2 : 1;
   }
   // Seeds land in spring and summer: on ground that has been at rest for a while, and on roofs that have gone
   // green or grey. Mostly near other trees.
-  if (p > 0.5 || trees.length >= 500) return;
-  for (let k = 0; k < 3; k++) {
+  if (p > 0.5 || trees.length >= 350) return;
+  for (let k = 0; k < 5; k++) {
     const x = 3 + ((rnd() * (w - 6)) | 0);
     const y = surface(x);
     if (y <= 2 || y >= sea) continue;
     const i = y * w + x;
     const roof = t[i] === STONE;
-    if (roof ? age[i]! < 400 && green[i - w] === 0 : t[i] !== SAND || age[i]! < VEG * 3) continue;
+    if (roof ? age[i]! < 150 && green[i - w] === 0 : t[i] !== SAND || age[i]! < VEG * 3) continue;
     if (occ[x - 1] || occ[x] || occ[x + 1]) continue;
     const roomy = !occ[x - 2] && !occ[x + 2];
     let near = false;
     for (let d = -12; d <= 12 && !near; d++) near = occ[x + d] === 1;
-    if (rnd() > (roof ? 0.02 : near ? 0.07 : 0.008)) continue;
+    if (rnd() > (roof ? 0.08 : near ? 0.12 : 0.012)) continue;
     const r = rnd();
     if (roof) {
-      if (r < 0.65 || !roomy) plant(x, y, BUSH, 2 + rnd() * 2, 0.6, 0);
-      else plant(x, y, BIRCH, 5 + rnd() * 4, 0.6, 0);
+      if (r < 0.45 || !roomy) plant(x, y, BUSH, 2 + rnd() * 2, 0.6, 0);
+      else if (r < 0.75) plant(x, y, BIRCH, 5 + rnd() * 4, 0.6, 0);
+      else plant(x, y, OAK, 5 + rnd() * 4, 0.6, 0);
     } else if (r < 0.28 || !roomy) plant(x, y, BUSH, 2 + rnd() * 2.5, 0.6, 0);
     else if (r < 0.5) plant(x, y, BIRCH, 8 + rnd() * 5, 0.6, 0);
     else if (r < 0.64) plant(x, y, SPRUCE, 9 + rnd() * 7, 0.6, 0);
@@ -282,6 +344,30 @@ function weather(p: number): void {
   }
 }
 
+// Stone that went to dust is seen falling before it is gone.
+function dust(): void {
+  const { w, h, t } = g;
+  fallen = shed.length;
+  for (const i of shed) {
+    if (debris.length < 700) debris.push({ x: i % w, y: (i / w) | 0, vx: (rnd() - 0.5) * 0.5, vy: -rnd() * 0.3 });
+  }
+  shed.length = 0;
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i]!;
+    d.vy = Math.min(1.4, d.vy + 0.035);
+    d.x += d.vx;
+    d.y += d.vy;
+    const dx = Math.round(d.x);
+    const dy = Math.round(d.y);
+    // It drops down the face of the palace and is gone when it reaches rubble, water or the ground.
+    const c = dx >= 0 && dx < w && dy >= 0 && dy < h ? t[dy * w + dx] : SAND;
+    if (dy >= site.base || (c !== AIR && c !== STONE)) {
+      debris[i] = debris[debris.length - 1]!;
+      debris.pop();
+    }
+  }
+}
+
 function fauna(yrs: number): void {
   const { w, t, sea } = g;
   for (let i = beasts.length - 1; i >= 0; i--) {
@@ -318,16 +404,18 @@ function fauna(yrs: number): void {
     }
     b.x = nx;
   }
-  // Newcomers turn up on open ground near the foot of the palace, each kind from its own year on.
-  if (g.tick % 90 !== 0) return;
+  // Newcomers turn up wherever something grows, on the rubble up on the palace too.
+  if (g.tick % 45 !== 0) return;
   const kind = (rnd() * 4) | 0;
+  if (yrs < FROM[kind]!) return;
   let have = 0;
   for (const b of beasts) if (b.kind === kind) have++;
-  const most = w < 200 ? Math.ceil(MOST[kind]! / 2) : MOST[kind]!;
-  if (yrs < FROM[kind]! || have >= most) return;
+  let most = Math.min(MANY[kind]!, FEW[kind]! + Math.floor((yrs - FROM[kind]!) / 5));
+  if (w < 200) most = Math.ceil(most / 2);
+  if (have >= most) return;
   const x = 5 + ((rnd() * (w - 10)) | 0);
   const y = ground(x);
-  if (y >= sea - 1 || y < site.base - 6 || t[y * w + x] !== SAND || t[(y - 1) * w + x] !== AIR) return;
+  if (y >= sea - 1 || t[y * w + x] !== SAND || t[(y - 1) * w + x] !== AIR) return;
   beasts.push({ kind, x, y, dir: rnd() < 0.5 ? 1 : -1, wait: 0 });
 }
 
@@ -339,15 +427,16 @@ export function step(): void {
   weather(p);
   fauna(yrs);
 
-  // The palace gets a year of peace. After that cracks, holes and falls come more often, and bigger, with age,
+  // The palace gets one quiet summer. After that cracks, holes and falls come more often, and bigger, with age,
   // and most of all when the frost lets go in spring.
-  if (yrs > 0.8) {
+  if (yrs > 0.3) {
     const thaw = p < 0.2 ? 1.7 : 1;
     if (g.tick % 120 === 0) survey();
-    if (rnd() < (Math.min(14, 3 + yrs * 0.6) * thaw * g.wear) / YEAR) crack();
-    if (g.holes < 0.08 && rnd() < (Math.min(10, 1.5 + yrs * 0.4) * thaw) / YEAR) hollow();
-    if (rnd() < (Math.min(4, 0.8 + yrs * 0.2) * thaw * g.wear) / YEAR) bite(Math.min(4, 0.8 + yrs * 0.18));
+    if (rnd() < (Math.min(30, 6 + yrs * 1.5) * thaw * g.wear) / YEAR) crack();
+    if (g.holes < 0.1 && rnd() < (Math.min(20, 4 + yrs) * thaw) / YEAR) hollow();
+    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * thaw * g.wear) / YEAR) bite(Math.min(4.5, 1 + yrs * 0.3));
   }
+  dust();
 
   const { w, sea } = g;
   if (flock.wait > 0) {

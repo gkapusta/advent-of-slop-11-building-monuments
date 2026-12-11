@@ -20,7 +20,7 @@ const soundBtn = el<HTMLButtonElement>('#sound');
 const speedBtns = [...document.querySelectorAll<HTMLButtonElement>('#speed button')];
 
 // Years before the palace itself is old and green enough for a plaque.
-const LISTED = 25;
+const LISTED = 15;
 let cell = 4;
 let speed = 3;
 let day = 0.07;
@@ -63,7 +63,7 @@ soundBtn.addEventListener('click', () => {
 function tick(): void {
   step();
   life.step();
-  if (g.fell > 30) sound.rumble(g.fell);
+  if (g.fell > 30 || life.fallen > 10) sound.rumble(Math.max(g.fell, life.fallen * 4));
   if ((g.tick & 15) === 0) sound.rain(life.raining);
   const p = phase();
   if (p < 0.6 && life.trees.length > 3 && daylight(day, p) > 0.5 && rnd() < 0.004) sound.chirp();
