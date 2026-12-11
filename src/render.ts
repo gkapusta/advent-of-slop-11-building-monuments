@@ -1,6 +1,6 @@
 // One pixel per cell, drawn into an image the size of the grid. The canvas is scaled up by CSS.
-import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, snowLine, treeLine } from './world';
-import { birds, clouds, flock, trees } from './life';
+import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, ground, phase, site, snowAbove, years } from './world';
+import { BIRCH, BOAR, BUSH, DEER, FOX, beasts, birds, clouds, flakes, flock, storkHome, trees } from './life';
 
 let img = new ImageData(1, 1);
 let px = new Uint32Array(img.data.buffer);
@@ -24,11 +24,15 @@ export function fit(): void {
   };
   for (let i = 0; i < (w * sea) / 260; i++) stars.push({ x: (next() * w) | 0, y: (next() * sea) | 0, ph: next() * 6 });
   snowOff = new Float32Array(w);
-  for (let x = 0; x < w; x++) snowOff[x] = Math.sin(x * 0.21) * 2.5 + Math.sin(x * 0.57 + 2) * 1.5;
+  for (let x = 0; x < w; x++) snowOff[x] = Math.sin(x * 0.21) * 0.02 + Math.sin(x * 0.57 + 2) * 0.012;
 }
 
 function mix(a: number, b: number, f: number): number {
   return a + (b - a) * f;
+}
+
+function clamp(v: number, a: number, b: number): number {
+  return v < a ? a : v > b ? b : v;
 }
 
 function put(x: number, y: number, r: number, gr: number, b: number): void {
@@ -47,22 +51,179 @@ function blend(x: number, y: number, r: number, gr: number, b: number, a: number
   px[i] = 0xff000000 | (nb << 16) | (ng << 8) | nr;
 }
 
-/** How light it is, 0 at night to 1 by day, for a point of the day from 0 to 1. */
-export function daylight(day: number): number {
-  const el = Math.sin(day * Math.PI * 2) + 0.6;
-  return Math.max(0, Math.min(1, (el + 0.2) / 0.45));
+function hash(x: number, y: number): number {
+  let n = (x * 374761393 + y * 668265263) | 0;
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return (n ^ (n >>> 16)) >>> 0;
 }
 
-export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: number; y: number; r: number } | null): void {
-  const { w, h, t, age, aux, sea, tick } = g;
-  const ang = day * Math.PI * 2;
-  const k = daylight(day);
-  const glow = 1 - Math.abs(2 * k - 1);
+// 1 at midsummer, 0 at midwinter.
+function summer(p: number): number {
+  return 0.5 + 0.5 * Math.cos((p - 0.375) * Math.PI * 2);
+}
 
-  // Sky.
-  const zr = mix(10, 76, k);
-  const zg = mix(14, 146, k);
-  const zb = mix(44, 226, k);
+/** How light it is, 0 at night to 1 by day, for a point of the day and of the year, both 0 to 1. */
+export function daylight(day: number, p: number): number {
+  const el = Math.sin(day * Math.PI * 2) + 0.3 + 0.3 * summer(p);
+  return clamp((el + 0.2) / 0.45, 0, 1);
+}
+
+// A colour that changes through the year. Each key is a point of the year and a colour. The last key leads back
+// to the first.
+type Key = readonly [number, number, number, number];
+const out = [0, 0, 0];
+function through(p: number, keys: readonly Key[]): void {
+  let a = keys[keys.length - 1]!;
+  let b = keys[0]!;
+  let from = a[0] - 1;
+  let to = b[0];
+  for (let i = 0; i < keys.length; i++) {
+    if (p < keys[i]![0]) break;
+    a = keys[i]!;
+    b = keys[(i + 1) % keys.length]!;
+    from = a[0];
+    to = i + 1 < keys.length ? b[0] : b[0] + 1;
+  }
+  const f = to > from ? (p - from) / (to - from) : 0;
+  out[0] = mix(a[1], b[1], f);
+  out[1] = mix(a[2], b[2], f);
+  out[2] = mix(a[3], b[3], f);
+}
+
+const GRASS: readonly Key[] = [
+  [0, 126, 152, 76],
+  [0.08, 98, 178, 70],
+  [0.3, 84, 152, 60],
+  [0.52, 98, 150, 60],
+  [0.66, 162, 148, 66],
+  [0.8, 134, 126, 84],
+];
+// Two creepers share the walls. One turns red and drops its leaves, the other is ivy and stays green.
+const CREEPER: readonly Key[] = [
+  [0, 116, 176, 76],
+  [0.12, 98, 170, 70],
+  [0.3, 56, 126, 56],
+  [0.52, 62, 124, 54],
+  [0.62, 186, 62, 44],
+  [0.74, 160, 70, 44],
+];
+const IVY: readonly Key[] = [
+  [0, 62, 122, 60],
+  [0.12, 70, 140, 62],
+  [0.3, 52, 118, 54],
+  [0.7, 50, 108, 56],
+  [0.85, 46, 96, 58],
+];
+// Summer greens of the broadleaved trees, and what they turn to.
+const GREENS = [
+  [64, 138, 58],
+  [86, 150, 50],
+  [50, 118, 62],
+] as const;
+const TURNS = [
+  [228, 178, 50],
+  [222, 122, 40],
+  [188, 64, 42],
+] as const;
+
+// How full the crowns are, 0 bare to 1, for a point of the year.
+function leaves(p: number): number {
+  if (p < 0.07) return p / 0.07;
+  if (p < 0.7) return 1;
+  if (p < 0.78) return 1 - (p - 0.7) / 0.08;
+  return 0;
+}
+
+// The colour of one tree's leaves into out, and how full its crown is.
+function foliage(p: number, seed: number, kind: number): number {
+  // Every tree runs a few days ahead of the calendar or behind it.
+  let q = p + ((seed >> 4) % 16) / 400 - 0.02;
+  q -= Math.floor(q);
+  const base = kind === BIRCH ? ([126, 176, 72] as const) : kind === BUSH ? ([62, 126, 58] as const) : GREENS[seed % 3]!;
+  const turn = kind === BIRCH ? TURNS[0] : TURNS[(seed >> 2) % 3]!;
+  const fresh = q < 0.2 ? 1 - q / 0.2 : 0;
+  const gold = clamp((q - 0.52) / 0.14, 0, 1);
+  out[0] = mix(mix(base[0], 138, fresh * 0.6), turn[0], gold);
+  out[1] = mix(mix(base[1], 204, fresh * 0.6), turn[1], gold);
+  out[2] = mix(mix(base[2], 84, fresh * 0.6), turn[2], gold);
+  return leaves(q);
+}
+
+// Animals, facing right. One letter is one pixel.
+const INK: Record<string, readonly [number, number, number]> = {
+  b: [152, 104, 62],
+  d: [92, 62, 42],
+  w: [238, 234, 226],
+  k: [34, 30, 34],
+  o: [216, 112, 40],
+  g: [132, 120, 106],
+  p: [66, 54, 50],
+  s: [112, 88, 80],
+  r: [206, 52, 40],
+  n: [124, 94, 62],
+};
+const SHAPES: readonly (readonly string[])[] = [
+  ['.....d.', '.....bb', 'wbbbbb.', '.bbbbb.', '.d...d.', '.d...d.'],
+  ['.pppp..', 'pppppps', 'ppppppk', '.p..p..'],
+  ['......o', 'wo.oooo', '.ooooo.', '..o.o..'],
+  ['..g', 'ggg', 'g.g'],
+];
+const STORK = ['..wr', '..w.', 'kww.', '.r..'];
+
+// A tree without its leaves: branches, and snow on them when there is snow.
+function bare(x: number, base: number, hh: number, kind: number, snowy: boolean): void {
+  if (kind === BUSH) {
+    for (let j = 1; j <= Math.min(hh, 3); j++) {
+      put(x - j, base - j, 96, 72, 54);
+      put(x, base - j, 96, 72, 54);
+      put(x + j, base - j, 96, 72, 54);
+    }
+    if (snowy) put(x, base - Math.min(hh, 3) - 1, 236, 242, 250);
+    return;
+  }
+  const reach = Math.max(1, Math.round(hh * (kind === BIRCH ? 0.2 : 0.38)));
+  for (let s = 0; s < 3; s++) {
+    const j = Math.round(hh * (0.45 + s * 0.2));
+    const len = Math.max(1, reach - s);
+    for (let i = 1; i <= len; i++) {
+      put(x - i, base - j - i, 88, 66, 50);
+      put(x + i, base - j - i, 88, 66, 50);
+    }
+    if (snowy) {
+      put(x - len, base - j - len - 1, 236, 242, 250);
+      put(x + len, base - j - len - 1, 236, 242, 250);
+    }
+  }
+  if (snowy) put(x, base - hh - 1, 236, 242, 250);
+}
+
+function sprite(rows: readonly string[], x: number, y: number, dir: number, white: boolean): void {
+  const wd = rows[0]!.length;
+  for (let j = 0; j < rows.length; j++) {
+    const row = rows[j]!;
+    for (let i = 0; i < wd; i++) {
+      const ch = row[i]!;
+      if (ch === '.') continue;
+      const c = white && ch === 'g' ? INK.w! : INK[ch]!;
+      put(x + (dir === 1 ? i - (wd >> 1) : (wd >> 1) - i), y - rows.length + j, c[0], c[1], c[2]);
+    }
+  }
+}
+
+export function draw(c: CanvasRenderingContext2D, day: number): void {
+  const { w, h, t, age, aux, green, sea, tick } = g;
+  const p = phase();
+  const warm = summer(p);
+  const ang = day * Math.PI * 2;
+  const k = daylight(day, p);
+  const glow = 1 - Math.abs(2 * k - 1);
+  const snowFrac = snowAbove(p);
+
+  // Sky: paler in winter.
+  const pale = (1 - warm) * 0.3;
+  const zr = mix(10, mix(76, 150, pale), k);
+  const zg = mix(14, mix(146, 178, pale), k);
+  const zb = mix(44, mix(226, 214, pale), k);
   const hr = mix(mix(26, 188, k), 250, glow * 0.9);
   const hg = mix(mix(34, 224, k), 150, glow * 0.8);
   const hb = mix(mix(78, 246, k), 104, glow * 0.8);
@@ -75,8 +236,10 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
     const a = (0.6 - k) / 0.6;
     for (const s of stars) blend(s.x, s.y, 255, 250, 230, a * (0.55 + 0.45 * Math.sin(tick * 0.03 + s.ph)));
   }
+  // The sun climbs higher in summer.
+  const arc = sea * (0.5 + 0.32 * warm);
   const sx = Math.round(w * (0.5 - 0.44 * Math.cos(ang)));
-  const sy = Math.round(sea - Math.sin(ang) * sea * 0.82);
+  const sy = Math.round(sea - Math.sin(ang) * arc);
   for (let dy = -26; dy <= 26; dy++) {
     for (let dx = -26; dx <= 26; dx++) {
       const d = Math.sqrt(dx * dx + dy * dy);
@@ -85,7 +248,7 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
     }
   }
   const mx = Math.round(w * (0.5 + 0.44 * Math.cos(ang)));
-  const my = Math.round(sea + Math.sin(ang) * sea * 0.82);
+  const my = Math.round(sea + Math.sin(ang) * sea * 0.7);
   for (let dy = -4; dy <= 4; dy++) {
     for (let dx = -4; dx <= 4; dx++) {
       if (dx * dx + dy * dy > 17) continue;
@@ -95,9 +258,8 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
     }
   }
 
-  // Clouds.
   for (const cl of clouds) {
-    const grey = cl.rain > 0 ? 0.7 : 1;
+    const grey = cl.rain > 0 ? 0.74 : 1;
     const cr = mix(mix(58, 250, k), 255, glow * 0.6) * grey;
     const cg = mix(mix(64, 250, k), 196, glow * 0.6) * grey;
     const cb = mix(mix(96, 252, k), 170, glow * 0.6) * grey;
@@ -134,8 +296,35 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
   lg = Math.round(mix(mix(134, 256, k), 226, glow * 0.5));
   lb = Math.round(mix(mix(190, 256, k), 206, glow * 0.5));
 
-  const snow = snowLine();
-  const line = treeLine();
+  through(p, GRASS);
+  const gr0 = out[0]!;
+  const gr1 = out[1]!;
+  const gr2 = out[2]!;
+  through(p, CREEPER);
+  const cr0 = out[0]!;
+  const cr1 = out[1]!;
+  const cr2 = out[2]!;
+  through(p, IVY);
+  const iv0 = out[0]!;
+  const iv1 = out[1]!;
+  const iv2 = out[2]!;
+  const full = leaves(p);
+
+  // Creeper on one cell: true if it drew something.
+  const creeper = (x: number, y: number, v: number): boolean => {
+    const hsh = hash(x, y);
+    if ((hsh & 255) >= v * 0.84) return false;
+    const s = 0.82 + ((hsh >> 8) & 3) * 0.09;
+    // Each kind keeps to its own patches.
+    if (Math.sin(x * 0.13 + Math.sin(y * 0.09) * 2) + Math.sin(y * 0.11 + x * 0.05) > 0) {
+      put(x, y, iv0 * s, iv1 * s, iv2 * s);
+      return true;
+    }
+    if (((hsh >> 11) & 255) >= full * 256) return false;
+    put(x, y, cr0 * s, cr1 * s, cr2 * s);
+    return true;
+  };
+
   for (let x = 0; x < w; x++) {
     let seen = false; // a solid cell higher up in this column
     let wd = 0; // water cells straight above
@@ -144,7 +333,7 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
     let turf = false;
     let white = false;
     let above = AIR;
-    const so = snow + snowOff[x]!;
+    const so = snowFrac + snowOff[x]!;
     for (let y = 0; y < h; y++) {
       const i = y * w + x;
       const cell = t[i]!;
@@ -152,8 +341,11 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
         wd = 0;
         sd = 0;
         above = AIR;
+        const v = green[i]!;
+        if (v > 0 && (t[i - 1] === STONE || t[i + 1] === STONE || t[i + w] === STONE || t[i - w] === STONE)) creeper(x, y, v);
         continue;
       }
+      const snowy = (sea - y) / sea > so;
       let r: number;
       let gr: number;
       let b: number;
@@ -163,6 +355,11 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
           r = 176;
           gr = 214;
           b = 240;
+        } else if (wd === 0 && snowy && y < sea - 1) {
+          // Ice on a pool.
+          r = 214;
+          gr = 234;
+          b = 246;
         } else if (wd === 0) {
           const spark = (x * 7 + y * 13 + (tick >> 3)) % 29 === 0;
           r = spark ? 200 : 112;
@@ -186,52 +383,71 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
         continue;
       }
 
-      const alt = sea - y;
       const n = (aux[i]! >> 1) & 7;
       if (sd === 0) {
         uw = wd;
         turf = false;
-        white = false;
+        white = above === AIR && !seen && snowy && uw === 0;
       }
+      let done = false;
       if (cell === STONE) {
         const a = age[i]!;
-        const f = a >= 450 ? 1 : a / 450;
-        const fresh = 208 + n * 3 - ((aux[i]! & 1) === 1 ? 40 : 0);
-        const rock = 104 + n * 6;
-        r = mix(fresh, rock + 6, f);
-        gr = mix(fresh - 4, rock, f);
-        b = mix(fresh - 14, rock + 2, f);
-        if (above === AIR && uw === 0) {
-          if (!seen && alt > so && a > 20) {
-            white = true;
-          } else if (a > 500 && alt < line * 1.2) {
-            const m = Math.min(0.8, (a - 500) / 900);
-            r = mix(r, 92 + n * 3, m);
-            gr = mix(gr, 128 + n * 4, m);
-            b = mix(b, 62, m);
-          }
-        } else if (a > 350 && ((aux[i]! >> 4) & 7) === 0) {
+        // Clean stone goes grey and stained over ten years or so.
+        const f = a >= 4000 ? 1 : a / 4000;
+        const joint = (aux[i]! & 1) === 1;
+        const fresh = 208 + n * 3 - (joint ? 40 : 0);
+        const worn = 158 + n * 5 - (joint ? 28 : 0);
+        if ((aux[i]! & 32) !== 0) {
+          // A hole in the face.
+          r = 40 + n * 2;
+          gr = 36 + n * 2;
+          b = 46 + n * 2;
+        } else if ((aux[i]! & 128) !== 0) {
+          r = 54;
+          gr = 66;
+          b = 96;
+        } else {
+          r = mix(fresh, worn, f);
+          gr = mix(fresh - 4, worn - 6, f);
+          b = mix(fresh - 14, worn - 20, f);
+        }
+        if ((aux[i]! & 96) === 64) {
+          r *= 0.5;
+          gr *= 0.5;
+          b *= 0.52;
+        } else if (above === AIR && uw === 0 && a > 500) {
+          // Moss on what faces the sky.
+          const m = Math.min(0.8, (a - 500) / 900);
+          r = mix(r, 92 + n * 3, m);
+          gr = mix(gr, 128 + n * 4, m);
+          b = mix(b, 62, m);
+        } else if (a > 350 && (aux[i]! & 0xbc) === 0) {
           // Lichen.
           r = mix(r, 190, 0.5);
           gr = mix(gr, 176, 0.5);
           b = mix(b, 92, 0.5);
         }
+        const v = green[i]!;
+        if (v > 0 && !(white && sd === 0)) done = creeper(x, y, v);
       } else if (cell === SAND) {
-        if (sd === 0) {
-          if (above === AIR && !seen && alt > so && age[i]! > 6) white = true;
-          else turf = above === AIR && y < sea && age[i]! > VEG && alt < (line + so) / 2;
-        }
+        if (sd === 0) turf = above === AIR && y < sea && age[i]! > VEG;
+        const heap = y < site.base;
         if (sd === 0 && turf) {
-          const f = Math.min(1, alt / line);
-          r = 84 + n * 4 + f * 52;
-          gr = 152 + n * 5 - f * 14;
-          b = 60 + f * 22;
+          r = gr0 + n * 4;
+          gr = gr1 + n * 5;
+          b = gr2 + n * 2;
         } else if (sd < 4 && turf) {
           r = 106 + n * 3;
           gr = 78 + n * 2;
           b = 54 + n;
+        } else if (heap) {
+          // Rubble: grey, with a paler block here and there.
+          const block = ((aux[i]! >> 4) & 7) === 0;
+          r = block ? 190 : 136 + n * 5;
+          gr = block ? 184 : 130 + n * 5;
+          b = block ? 172 : 122 + n * 4;
         } else if (sd < 3) {
-          if (alt < 4) {
+          if (sea - y < 4) {
             r = 222 + n * 2;
             gr = 204 + n * 2;
             b = 150 + n * 2;
@@ -252,25 +468,27 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
         gr = 64 + band * 5 + n;
         b = 76 + band * 6 + n;
       }
-      if (white && sd < (alt > so + 14 ? 3 : alt > so + 5 ? 2 : 1)) {
-        r = 238 + n;
-        gr = 243 + n;
-        b = 250;
-        if (sd > 0) {
-          r -= 14;
-          gr -= 10;
-        }
-      }
-      if (uw > 0 && sd < 5) {
-        const f = Math.min(0.8, 0.3 + uw * 0.028) * (1 - sd / 5);
-        r = mix(r, 16, f);
-        gr = mix(gr, 54, f);
-        b = mix(b, 100, f);
-      }
+      const depth = sd;
       sd++;
       wd = 0;
       seen = true;
       above = cell;
+      if (done) continue;
+      if (white && depth < ((sea - y) / sea > so + 0.25 ? 2 : 1)) {
+        r = 238 + n;
+        gr = 243 + n;
+        b = 250;
+        if (depth > 0) {
+          r -= 14;
+          gr -= 10;
+        }
+      }
+      if (uw > 0 && depth < 5) {
+        const f = Math.min(0.8, 0.3 + uw * 0.028) * (1 - depth / 5);
+        r = mix(r, 16, f);
+        gr = mix(gr, 54, f);
+        b = mix(b, 100, f);
+      }
       put(x, y, r, gr, b);
     }
   }
@@ -280,46 +498,97 @@ export function draw(c: CanvasRenderingContext2D, day: number, ghost: { x: numbe
     if (hh < 1) continue;
     const x = tr.x;
     const base = tr.y;
-    if (tr.kind === 0) {
-      const R = Math.max(1, hh * 0.42);
-      const tone = tr.seed % 3;
-      const cr = tone === 0 ? 64 : tone === 1 ? 86 : 50;
-      const cg = tone === 0 ? 138 : tone === 1 ? 150 : 118;
-      const cb = tone === 0 ? 58 : tone === 1 ? 50 : 62;
-      for (let j = 1; j <= hh; j++) put(x, base - j, 92, 64, 42);
-      if (hh >= 9) for (let j = 1; j <= 3; j++) put(x + 1, base - j, 78, 54, 36);
-      const cy = base - hh;
-      const top = Math.ceil(R);
-      for (let dy = -top; dy <= top; dy++) {
-        for (let dx = -top - 2; dx <= top + 2; dx++) {
-          const e = (dx / 1.2) * (dx / 1.2) + dy * dy;
-          const rough = (((dx * 31 + dy * 17 + tr.seed) >>> 0) % 5) * 0.22 * R;
-          if (e > R * R - rough) continue;
-          const s = dy > R * 0.35 ? 0.74 : dx + dy < -R * 0.5 ? 1.2 : ((dx * 13 + dy * 7 + tr.seed) & 3) === 0 ? 0.9 : 1;
-          put(x + dx, cy + dy, cr * s, cg * s, cb * s);
-        }
-      }
-    } else {
+    const snowy = (sea - base) / sea > snowFrac;
+    if (tr.kind === 1) {
+      // Spruce: green all year.
       put(x, base - 1, 84, 58, 40);
       for (let j = 0; j < hh - 1; j++) {
         const half = ((j * 0.3) | 0) + (j % 3 === 2 ? 1 : 0);
         const y = base - hh + j;
         for (let dx = -half; dx <= half; dx++) {
-          const s = dx < 0 ? 1.18 : dx === half && half > 0 ? 0.8 : 1;
-          put(x + dx, y, 36 * s, 92 * s, 66 * s);
+          if (snowy && (dx < 0 || j === 0)) put(x + dx, y, 236, 242, 250);
+          else {
+            const s = dx < 0 ? 1.18 : dx === half && half > 0 ? 0.8 : 1;
+            put(x + dx, y, 36 * s, 92 * s, 66 * s);
+          }
+        }
+      }
+      continue;
+    }
+    const dens = foliage(p, tr.seed, tr.kind);
+    const cr = out[0]!;
+    const cg = out[1]!;
+    const cb = out[2]!;
+    let q = p + ((tr.seed >> 4) % 16) / 400 - 0.02;
+    q -= Math.floor(q);
+    // Bushes and some trees flower in spring.
+    const bloom = q > 0.07 && q < 0.17 && (tr.kind === BUSH || tr.seed % 4 === 0);
+    let rx: number;
+    let ry: number;
+    let cy: number;
+    if (tr.kind === BUSH) {
+      rx = hh + 0.5;
+      ry = hh * 0.7 + 0.4;
+      cy = base - Math.round(ry) - 0;
+    } else if (tr.kind === BIRCH) {
+      rx = Math.max(1, hh * 0.27);
+      ry = Math.max(1.5, hh * 0.4);
+      cy = base - hh;
+      for (let j = 1; j <= hh; j++) {
+        if ((j + tr.seed) % 3 === 0) put(x, base - j, 62, 58, 56);
+        else put(x, base - j, 230, 228, 218);
+      }
+    } else {
+      rx = Math.max(1, hh * 0.5);
+      ry = Math.max(1, hh * 0.42);
+      cy = base - hh;
+      for (let j = 1; j <= hh; j++) put(x, base - j, 92, 64, 42);
+      if (hh >= 9) for (let j = 1; j <= 3; j++) put(x + 1, base - j, 78, 54, 36);
+    }
+    if (dens < 1) bare(x, base, hh, tr.kind, snowy);
+    const ty = Math.ceil(ry);
+    const tx = Math.ceil(rx) + 1;
+    for (let dy = -ty; dy <= ty; dy++) {
+      for (let dx = -tx; dx <= tx; dx++) {
+        const hsh = hash(dx + tr.seed, dy + tr.x);
+        const e = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+        if (e > 1 - ((hsh >> 8) % 5) * 0.07) continue;
+        if (tr.kind === BUSH && cy + dy >= base) continue;
+        const f = (hsh & 255) / 255;
+        if (f < dens) {
+          if (bloom && (hsh >> 12) % 4 === 0) {
+            if ((tr.seed & 1) === 0) put(x + dx, cy + dy, 246, 176, 204);
+            else put(x + dx, cy + dy, 250, 246, 236);
+            continue;
+          }
+          const s = dy > ry * 0.35 ? 0.74 : dx + dy < -ry * 0.5 ? 1.2 : (hsh >> 16) % 4 === 0 ? 0.9 : 1;
+          put(x + dx, cy + dy, cr * s, cg * s, cb * s);
         }
       }
     }
   }
 
-  if (ghost !== null) {
-    const r2 = ghost.r * ghost.r;
-    for (let dy = -Math.ceil(ghost.r); dy <= Math.ceil(ghost.r); dy++) {
-      for (let dx = -Math.ceil(ghost.r); dx <= Math.ceil(ghost.r); dx++) {
-        if (dx * dx + dy * dy <= r2) blend(Math.round(ghost.x) + dx, Math.round(ghost.y) + dy, 236, 232, 222, 0.45);
-      }
-    }
+  // The stork's nest on the left tower, and the stork when it is home.
+  const ny = ground(site.nest);
+  if (years() > 1 && t[ny * w + site.nest] === STONE) {
+    for (let dx = -2; dx <= 2; dx++) put(site.nest + dx, ny - 1, INK.n![0], INK.n![1], INK.n![2]);
+    if (storkHome()) sprite(STORK, site.nest, ny - 1, 1, false);
   }
 
+  const winter = snowFrac < 0.2;
+  for (const b of beasts) {
+    const hop = b.kind === 3 && b.wait <= 0 && ((tick >> 3) & 1) === 1 ? 1 : 0;
+    sprite(SHAPES[b.kind]!, Math.round(b.x), b.y - hop, b.dir, winter);
+  }
+
+  for (const f of flakes) blend(Math.round(f.x), Math.round(f.y), 255, 255, 255, 0.9);
+
   c.putImageData(img, 0, 0);
+}
+
+/** For tests: the kinds of animal on the land. */
+export function census(): number[] {
+  const n = [0, 0, 0, 0];
+  for (const b of beasts) n[b.kind]!++;
+  return [n[DEER]!, n[BOAR]!, n[FOX]!, n[3]!];
 }

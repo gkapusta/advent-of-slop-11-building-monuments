@@ -4,40 +4,51 @@ Day 11 of [Advent of AI Slop](https://advent-of-slop.quesma.com): "Building monu
 
 **Page:** https://gkapusta.github.io/advent-of-slop-11-building-monuments/
 
-A monument to nature, built the only way that lasts. You draw it in dressed granite on a small island. Then the
-weather takes over. Corners crack off, scree piles up against the walls, grass and trees move onto the scree, rain
-runs down it and fills the hollows, and the high parts keep their snow. A tower ends up as a mountain with the
-tower still inside it.
+A monument to nature, made by leaving a monument alone. A stone palace stands on a small island with nobody in it.
+The years go by and everything else moves in.
+
+- Creeper climbs the walls from the ground. One kind turns red in autumn and drops its leaves, the other is ivy
+  and stays green.
+- Bushes and birches seed on the roofs, a wood grows around the foot.
+- Cracks run through the stone, patches of the face fall in, corners and whole pieces break off and land as
+  rubble. Grass grows on the rubble.
+- Rain collects in pools on the roofs. In winter it snows, the pools freeze, the trees are bare.
+- Hares come first, then a fox, deer and wild boar. A stork nests on the left tower from spring to late summer.
+- The sun is higher and the days are longer in summer.
+
+About seven tenths of the palace stay standing for good, as a ruin under the green.
 
 In Poland a _pomnik przyrody_ ("monument of nature") is the legal name for a protected old tree or boulder, marked
-with a small plaque. The oldest tree on the island carries one.
+with a small plaque. The oldest tree on the island carries one. After 25 years the palace gets one too.
 
-## How to use it
+The palace is modelled on the outline of the Pałac Kultury i Nauki in Warszawa.
 
-- Drag with a mouse or a finger to lay granite. A stroke hangs in the air until you let go, then anything that is
-  not joined to the ground falls.
-- Stop drawing and time speeds up, to four times after twenty seconds. Draw again and it slows down.
-- The window can be resized. The land stays.
+## Controls
+
+- **1×, 3×, 10×**: how fast the years pass. At 1× a year takes 24 seconds.
+- **sound**: off at the start. Surf, rain, birds, and a rumble when something big comes down.
+
+There is nothing else to do. It runs on its own.
 
 ## How it works
 
 The land is a grid of cells: air, stone, loose ground, water, muddy water and bedrock.
 
-- **Stone** holds if it is joined through stone to something that stands on the ground. Exposed stone cracks into
-  loose ground. Corners go faster than flat faces, wet stone faster than dry, and stone above the snow line faster
-  still. New stone gets a short grace period.
-- **Loose ground** falls and slides like sand. Half of the grains hold on steeper slopes, so slopes are uneven.
-  Ground that has been at rest for a few seconds grows grass.
-- **Water** comes from the clouds, which rain more over high land. Running downhill it picks up a grain now and
-  then, less often where there is grass, and drops it where the water stands. Pools leak through loose ground
-  and hold on stone. The sea at both edges keeps its level.
-- **Trees** are not cells. They seed on grass below the tree line, mostly near other trees, broadleaf low down and
-  spruce higher up. A buried tree is gone.
+- **Stone** holds if it stands on the ground or on stone that holds, or sticks out from it by no more than six
+  cells. Flat walls last. Corners, ledges and cracked stone crumble, faster in frost. Now and then a larger piece
+  comes loose: a fifth of it lands as rubble, the rest is dust. The losses slow down as the palace shrinks.
+- **Loose ground** falls and slides like sand. Ground that has been at rest for a few seconds grows grass.
+- **Water** comes from the clouds, runs downhill, takes a grain along now and then, soaks into loose ground and
+  stands on stone. The sea at both edges keeps its level.
+- **Creeper** is a layer over the cells. It spreads from grass and from its own edge, mostly upward, only where
+  there is a wall to hold on to, and takes the best places first.
+- **Trees and animals** are not cells. Trees seed on grass and on old roofs. Animals walk along the ground and
+  turn back at water and at steps higher than two cells.
 
 ## Sources
 
 No external data, pictures, sounds or fonts. The picture is computed one pixel per cell and scaled up. The sounds
-(stone, falling rock, surf, rain, a bird) are filtered noise and sine waves from the Web Audio API.
+are filtered noise and sine waves from the Web Audio API.
 
 ## How it was made
 
@@ -46,10 +57,10 @@ No external data, pictures, sounds or fonts. The picture is computed one pixel p
 - Tokens used: not recorded.
 
 The task of the day asked for a monument to someone or something you are grateful for, and the request was a
-monument to nature: mountains, oceans, forests. The agent proposed letting the weather finish whatever is drawn,
-and wrote the simulation, the drawing and the sounds in one session. It tested drawing with mouse and touch,
-resizing and long runs of the clock in headless Chrome at desktop and phone sizes. Nobody listened to the sounds
-before it was published.
+monument to nature. The first version asked the visitor to draw a monument that then weathered into a mountain.
+That was hard to understand, so it became a finished building that nature takes over on its own, with seasons and
+a speed control. The agent wrote the simulation, the drawing and the sounds, and tested long runs of the clock and
+the controls in headless Chrome at desktop and phone sizes. Nobody listened to the sounds before it was published.
 
 ## Development
 
@@ -61,9 +72,8 @@ pnpm dev      # http://localhost:5173/
 pnpm build
 ```
 
-For testing: `?ff=20000` runs the clock that many ticks before the first frame (60 ticks are one second at normal
-speed).
+For testing: `?ff=20` runs the clock 20 years before the first frame.
 
-The cells and their rules are in `src/world.ts`, trees, clouds and birds in `src/life.ts`, the picture in
-`src/render.ts`, the sounds in `src/sound.ts`, input and the clock in `src/main.ts`. Every push to `main`
+The cells and their rules are in `src/world.ts`, plants, animals and weather in `src/life.ts`, the picture in
+`src/render.ts`, the sounds in `src/sound.ts`, the controls and the clock in `src/main.ts`. Every push to `main`
 publishes the page on GitHub Pages. Details for agents: [AGENTS.md](AGENTS.md).

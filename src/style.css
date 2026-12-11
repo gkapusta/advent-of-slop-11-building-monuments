@@ -18,10 +18,6 @@ body {
   bottom: 0;
   display: block;
   image-rendering: pixelated;
-  touch-action: none;
-  cursor: crosshair;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 header {
@@ -56,31 +52,30 @@ button {
   text-shadow: inherit;
 }
 
+button[aria-pressed='true'] {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#year {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 4.5em;
+}
+
+#speed {
+  display: flex;
+  gap: 10px;
+}
+
 button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
 
-#hint {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 24%;
-  margin: 0;
-  text-align: center;
-  font-size: clamp(20px, 3.4vw, 34px);
-  font-style: italic;
-  pointer-events: none;
-  text-shadow: 0 1px 4px rgb(10 20 50 / 0.6);
-  transition: opacity 0.8s;
-}
-
-#hint.gone {
-  opacity: 0;
-}
-
-/* The plaque on the oldest tree. */
-#sign {
+/* The plaque: on the oldest tree, and in time on the palace. */
+.sign {
   position: fixed;
   transform: translate(-50%, -50%);
   padding: 2px 5px 2px;
@@ -101,6 +96,9 @@ button:focus-visible {
   header {
     top: 40px;
     left: 12px;
+    right: 12px;
+    flex-wrap: wrap;
+    gap: 4px 12px;
   }
   h1 {
     font-size: 18px;

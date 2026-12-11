@@ -1,10 +1,9 @@
-// Stone on stone, surf, rain and a bird. All of it is filtered noise and sine waves.
+// Falling masonry, surf, rain and a bird. All of it is filtered noise and sine waves.
 let ac: AudioContext | null = null;
 let out: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 let rainGain: GainNode | null = null;
-let on = true;
-let lastClack = 0;
+let on = false;
 let lastRumble = 0;
 
 function loop(c: AudioContext, type: BiquadFilterType, freq: number, dest: AudioNode): void {
@@ -72,25 +71,7 @@ function burst(type: BiquadFilterType, freq: number, q: number, peak: number, le
   s.stop(t + len + 0.02);
 }
 
-/** A block set down. */
-export function clack(): void {
-  if (ac === null || out === null) return;
-  const t = ac.currentTime;
-  if (t - lastClack < 0.075) return;
-  lastClack = t;
-  burst('bandpass', 1500 + Math.random() * 1400, 3, 0.3, 0.05);
-  const o = ac.createOscillator();
-  o.frequency.setValueAtTime(190 + Math.random() * 60, t);
-  o.frequency.exponentialRampToValueAtTime(90, t + 0.06);
-  const e = ac.createGain();
-  e.gain.setValueAtTime(0.16, t);
-  e.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-  o.connect(e).connect(out);
-  o.start(t);
-  o.stop(t + 0.09);
-}
-
-/** Rock coming down. n is how much of it. */
+/** Masonry coming down. n is how much of it. */
 export function rumble(n: number): void {
   if (ac === null) return;
   const t = ac.currentTime;

@@ -6,13 +6,13 @@
     <title>Pomnik przyrody</title>
     <meta
       name="description"
-      content="Draw a granite monument to nature. Rain, frost and roots take it from there and turn it into a mountain with forests, streams and snow."
+      content="A palace with nobody left in it. Creeper climbs the walls, birches take the roofs, pieces fall, deer move in, and the years go by at the speed you pick."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Pomnik przyrody" />
     <meta
       property="og:description"
-      content="Draw a granite monument to nature. Rain, frost and roots take it from there and turn it into a mountain with forests, streams and snow."
+      content="A palace with nobody left in it. Creeper climbs the walls, birches take the roofs, pieces fall, deer move in, and the years go by at the speed you pick."
     />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
@@ -24,13 +24,19 @@
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
     <advent-badge day="11" name="Building monuments"></advent-badge>
     <main>
-      <canvas id="land" aria-label="An island with an old oak. Draw on it to lay granite."></canvas>
-      <div id="sign" hidden>pomnik przyrody</div>
+      <canvas id="land" aria-label="An empty palace on an island. Plants and animals take it over as the years pass."></canvas>
+      <div id="sign" class="sign" hidden>pomnik przyrody</div>
+      <div id="sign2" class="sign" hidden>pomnik przyrody</div>
       <header>
         <h1>Pomnik przyrody</h1>
-        <button id="sound" type="button" aria-pressed="true">sound on</button>
+        <span id="year">year 0</span>
+        <span id="speed" role="group" aria-label="Speed">
+          <button type="button" data-speed="1" aria-pressed="false">1×</button>
+          <button type="button" data-speed="3" aria-pressed="true">3×</button>
+          <button type="button" data-speed="10" aria-pressed="false">10×</button>
+        </span>
+        <button id="sound" type="button" aria-pressed="false">sound off</button>
       </header>
-      <p id="hint">Draw a monument to nature.</p>
     </main>
   </body>
 </html>
