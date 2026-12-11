@@ -1,5 +1,5 @@
 // One pixel per cell, drawn into an image the size of the grid. The canvas is scaled up by CSS.
-import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, ground, phase, site, snowAbove } from './world';
+import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, ground, noise, phase, site, snowAbove } from './world';
 import { BIRCH, BOAR, BUSH, DEER, FOX, beasts, birds, clouds, debris, flakes, flock, nestOn, storksHome, trees } from './life';
 
 let img = new ImageData(1, 1);
@@ -170,6 +170,32 @@ const SHAPES: readonly (readonly string[])[] = [
 ];
 const STORK = ['..wr', '..w.', 'kww.', '.r..'];
 
+// A tree that grew on the temple sends pale roots down over the stone, more and longer as it grows.
+function roots(x: number, base: number, hh: number, seed: number): void {
+  const { w, h, t } = g;
+  const n = 2 + Math.min(5, (hh / 4) | 0);
+  for (let s = 0; s < n; s++) {
+    const side = s % 2 === 0 ? -1 : 1;
+    let rx = x + side * ((s + 2) >> 1);
+    let air = 0;
+    const len = hh * (1.3 + (hash(seed, s) % 8) / 6);
+    for (let k = 0; k < len; k++) {
+      const y = base + k;
+      if (y >= h - 1 || rx < 1 || rx >= w - 1) break;
+      const c = t[y * w + rx];
+      // A root runs down the face and may cross a gap, but it does not hang far.
+      if (c === AIR) {
+        if (++air > 4) break;
+      } else if (c === STONE) air = 0;
+      else break;
+      const hsh = hash(seed + s, k);
+      const shade = 0.84 + (hsh & 3) * 0.06;
+      put(rx, y, 196 * shade, 180 * shade, 152 * shade);
+      if ((hsh >> 4) % 4 === 0) rx += (hsh >> 8) % 3 === 0 ? -side : side;
+    }
+  }
+}
+
 // A tree without its leaves: branches, and snow on them when there is snow.
 function bare(x: number, base: number, hh: number, kind: number, snowy: boolean): void {
   if (kind === BUSH) {
@@ -317,7 +343,7 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
     if ((hsh & 255) >= v * 0.92) return false;
     const s = 0.82 + ((hsh >> 8) & 3) * 0.09;
     // Each kind keeps to its own patches.
-    if (Math.sin(x * 0.13 + Math.sin(y * 0.09) * 2) + Math.sin(y * 0.11 + x * 0.05) > 0) {
+    if (noise(x, y, 20, 3) > 0.5) {
       put(x, y, iv0 * s, iv1 * s, iv2 * s);
       return true;
     }
@@ -396,21 +422,22 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
         // Clean stone goes grey and stained over five years or so.
         const f = a >= 2000 ? 1 : a / 2000;
         const joint = (aux[i]! & 1) === 1;
-        const fresh = 208 + n * 3 - (joint ? 40 : 0);
-        const worn = 158 + n * 5 - (joint ? 28 : 0);
+        // Sandstone: warm grey when new, darker and colder with age.
+        const fresh = 184 + n * 3 - (joint ? 32 : 0);
+        const worn = 132 + n * 5 - (joint ? 22 : 0);
         if ((aux[i]! & 32) !== 0) {
           // A hole in the face.
           r = 40 + n * 2;
           gr = 36 + n * 2;
           b = 46 + n * 2;
         } else if ((aux[i]! & 128) !== 0) {
-          r = 54;
-          gr = 66;
-          b = 96;
+          r = 44;
+          gr = 40;
+          b = 46;
         } else {
           r = mix(fresh, worn, f);
-          gr = mix(fresh - 4, worn - 6, f);
-          b = mix(fresh - 14, worn - 20, f);
+          gr = mix(fresh - 8, worn - 4, f);
+          b = mix(fresh - 28, worn - 12, f);
         }
         if ((aux[i]! & 96) === 64) {
           r *= 0.5;
@@ -548,6 +575,7 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
       rx = Math.max(1, hh * 0.5);
       ry = Math.max(1, hh * 0.42);
       cy = base - hh;
+      if (hh >= 5 && t[base * w + x] === STONE) roots(x, base, hh, tr.seed);
       for (let j = 1; j <= hh; j++) put(x, base - j, 92, 64, 42);
       // Old trees have trunks to match.
       if (hh >= 9) for (let j = 1; j <= (hh >= 16 ? hh - 3 : 3); j++) put(x + 1, base - j, 78, 54, 36);

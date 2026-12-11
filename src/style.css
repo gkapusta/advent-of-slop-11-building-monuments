@@ -74,7 +74,7 @@ button:focus-visible {
   outline-offset: 3px;
 }
 
-/* The plaque: on the oldest tree, and in time on the palace. */
+/* The plaque: on the oldest tree, and in time on the temple. */
 .sign {
   position: fixed;
   transform: translate(-50%, -50%);

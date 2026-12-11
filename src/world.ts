@@ -1,4 +1,4 @@
-// The land as a grid of cells. People built a palace of dressed stone on it and left. Everything else here is
+// The land as a grid of cells. People built a temple of dressed stone on it and left. Everything else here is
 // weather, gravity and time.
 export const AIR = 0;
 export const STONE = 1;
@@ -32,12 +32,12 @@ export const g = {
   green: new Uint8Array(0), // creeper on a wall, or on the air next to one. It stays where it grew.
   tick: 0,
   fell: 0, // stone cells that dropped in the last tick
-  wear: 1, // how fast the palace still loses stone: 1 at first, 0 once what is left will stand
+  wear: 1, // how fast the temple still loses stone: 1 at first, 0 once what is left will stand
   holes: 0, // the share of its face that has fallen in
 };
 
 /**
- * Where the palace stands: its columns, its middle, the row under its floor, its unit of size, the storks' two
+ * Where the temple stands: its columns, its middle, the row under its floor, its unit of size, the storks' two
  * towers, and how many cells of stone it was built of.
  */
 export const site = { x0: 0, x1: 0, cx: 0, base: 0, u: 1, nest: 0, nest2: 0, stone: 1 };
@@ -54,6 +54,27 @@ export function rnd(): number {
   seed ^= seed >>> 17;
   seed ^= seed << 5;
   return (seed >>> 0) / 4294967296;
+}
+
+function lattice(x: number, y: number, salt: number): number {
+  let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(salt, 982451653)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth noise, 0 to 1, with blobs about `size` cells across. It is the same every time for the same place. */
+export function noise(x: number, y: number, size: number, salt: number): number {
+  const fx = x / size;
+  const fy = y / size;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const sx = tx * tx * (3 - 2 * tx);
+  const sy = ty * ty * (3 - 2 * ty);
+  const top = lattice(x0, y0, salt) + (lattice(x0 + 1, y0, salt) - lattice(x0, y0, salt)) * sx;
+  const bottom = lattice(x0, y0 + 1, salt) + (lattice(x0 + 1, y0 + 1, salt) - lattice(x0, y0 + 1, salt)) * sx;
+  return top + (bottom - top) * sy;
 }
 
 /** The point of the year, 0 to 1: spring, summer, autumn, winter. */
@@ -83,7 +104,7 @@ function wob(x: number): number {
 
 // Half the width of the island. A narrow screen is nearly all island.
 function islandHalf(w: number): number {
-  return w * (w < 200 ? 0.42 : 0.33);
+  return w * (w < 200 ? 0.42 : 0.4);
 }
 
 /** Makes the land for a screen of w by h cells. What was there before is kept, bottom centre. */
@@ -175,7 +196,8 @@ export function ground(x: number): number {
 }
 
 // One cell of dressed stone: courses of blocks, eight cells by four, in running bond.
-// In aux, bit 0 is a joint, bit 5 a hole in the face, bit 6 a crack and bit 7 a window.
+// In aux, bit 0 is a joint, bit 5 a hole in the face, bit 6 a crack and bit 7 an opening: a gate, a
+// gap between pillars, a niche.
 function lay(i: number, x: number, y: number, win: boolean): void {
   const joint = (y & 3) === 3 || ((x + ((y >> 2) & 1) * 4) & 7) === 7;
   g.t[i] = STONE;
@@ -184,75 +206,118 @@ function lay(i: number, x: number, y: number, win: boolean): void {
 }
 
 /**
- * Builds the palace in the middle of the island: a stepped tower with a spire, two lower towers beside it and,
- * where there is room, wings. Heights and distances from the middle below are in hundredths of its height.
+ * Builds the temple in the middle of the island: pillared galleries on stepped terraces and lotus bud towers,
+ * five where there is room and three on a narrow screen. Heights and distances from the middle below are in
+ * hundredths of its height.
  */
 export function erect(): void {
   const { w, h, t, sea } = g;
   const cx = w >> 1;
   const room = islandHalf(w) * 2 * 0.88;
   const tall = (sea * 0.74) / 100;
-  const wide = tall * 100 <= room;
-  const u = wide ? tall : Math.min(tall, room / 64);
-  const reach = Math.round((wide ? 50 : 32) * u);
+  const wide = tall * 190 <= room;
+  const u = wide ? tall : Math.min(tall, room / 80);
+  const reach = Math.round((wide ? 95 : 40) * u);
   site.x0 = cx - reach;
   site.x1 = cx + reach;
   site.cx = cx;
   site.u = u;
-  site.nest = cx - Math.round(19 * u);
-  site.nest2 = cx + Math.round(19 * u);
+  site.nest = cx - Math.round((wide ? 26 : 17) * u);
+  site.nest2 = cx + Math.round((wide ? 26 : 17) * u);
   let base = h;
   for (let x = site.x0; x <= site.x1; x++) base = Math.min(base, surface(x));
   site.base = base;
 
   const mask = new Uint8Array(w * h);
+  const set = (x: number, y: number): void => {
+    if (x > 1 && x < w - 2 && y > 0 && y < base) mask[y * w + x] = 1;
+  };
   // Stone from the ground up to a height, between two distances from the middle, on both sides.
   const fill = (from: number, to: number, top: number): void => {
-    const a = Math.round(from * u);
-    const b = Math.round(to * u);
     const rows = Math.round(top * u);
-    for (let y = base - 1; y >= Math.max(1, base - rows); y--) {
-      for (let d = a; d <= b; d++) {
-        mask[y * w + cx + d] = 1;
-        mask[y * w + cx - d] = 1;
+    for (let r = 0; r < rows; r++) {
+      for (let d = Math.round(from * u); d <= Math.round(to * u); d++) {
+        set(cx + d, base - 1 - r);
+        set(cx - d, base - 1 - r);
+      }
+    }
+  };
+  // A gable over a gate, at a distance from the middle, on both sides.
+  const gable = (at: number, half: number, foot: number, top: number): void => {
+    const y0 = Math.round(foot * u);
+    const rows = Math.round(top * u) - y0;
+    for (let r = 0; r < rows; r++) {
+      const hw = Math.round(half * u * (1 - r / rows));
+      for (let d = -hw; d <= hw; d++) {
+        set(cx + Math.round(at * u) + d, base - 1 - y0 - r);
+        set(cx - Math.round(at * u) + d, base - 1 - y0 - r);
+      }
+    }
+  };
+  // A tower like a lotus bud: seven tiers, each a little narrower and with a lip at its foot, and a point on top.
+  const tower = (at: number, half: number, foot: number, top: number): void => {
+    const y0 = Math.round(foot * u);
+    const rows = Math.round(top * u) - y0;
+    for (let r = 0; r < rows; r++) {
+      const tier = Math.floor((r / rows) * 7);
+      let hw = Math.round(half * u * Math.pow(1 - Math.pow(tier / 7, 2.2), 0.75));
+      if (r === 0 || Math.floor(((r - 1) / rows) * 7) !== tier) hw++;
+      if (r >= rows - 2) hw = 0;
+      for (let d = -hw; d <= hw; d++) {
+        set(cx + Math.round(at * u) + d, base - 1 - y0 - r);
+        set(cx - Math.round(at * u) + d, base - 1 - y0 - r);
       }
     }
   };
   if (wide) {
-    fill(0, 50, 12);
+    fill(0, 95, 4);
+    fill(0, 92, 12);
+    fill(0, 90, 14);
+    tower(88, 6, 14, 36);
     fill(40, 50, 17);
-  }
-  fill(0, 32, 13);
-  fill(0, 28, 24);
-  fill(13, 24, 44);
-  fill(17.5, 20.5, 50);
-  fill(0, 13, 60);
-  fill(0, 10, 70);
-  fill(0, 7, 78);
-  fill(0, 4, 85);
-  fill(0, 0.8, 93);
-  fill(0, 0, 100);
-  // Every roof gets an attic: a tooth on every other cell.
-  for (let x = site.x0; x <= site.x1; x++) {
-    if (((x - cx) & 1) !== 0) continue;
-    let y = 0;
-    while (y < base && mask[y * w + x] === 0) y++;
-    if (y > 1 && y < base) mask[(y - 1) * w + x] = 1;
+    gable(45, 5, 17, 23);
+    fill(0, 12, 19);
+    gable(0, 11, 19, 27);
+    fill(0, 64, 22);
+    fill(0, 60, 29);
+    fill(0, 58, 31);
+    tower(54, 7, 31, 60);
+    fill(0, 38, 37);
+    fill(0, 35, 43);
+    fill(0, 32, 48);
+    tower(26, 7, 48, 76);
+    fill(0, 12, 54);
+    tower(0, 10, 54, 100);
+  } else {
+    fill(0, 40, 4);
+    fill(0, 38, 12);
+    fill(0, 37, 14);
+    tower(33, 5, 14, 40);
+    fill(0, 9, 19);
+    gable(0, 8, 19, 26);
+    fill(0, 27, 24);
+    fill(0, 25, 34);
+    fill(0, 23, 44);
+    tower(17, 6, 44, 74);
+    fill(0, 9, 52);
+    tower(0, 9, 52, 100);
   }
   for (let y = 1; y < base; y++) {
     for (let x = site.x0; x <= site.x1; x++) {
       const i = y * w + x;
       if (mask[i] === 0 || t[i] !== AIR) continue;
       const up = base - 1 - y;
-      const win =
-        up >= 2 &&
-        (up & 3) > 0 &&
-        (up & 3) < 3 &&
-        Math.abs(x - cx) % 3 === 1 &&
-        mask[i - 2] === 1 &&
-        mask[i + 2] === 1 &&
-        mask[i - 3 * w] === 1;
-      lay(i, x, y, win);
+      const at = up / u;
+      const d = Math.abs(x - cx);
+      // Dark openings: the gate in the middle, pillars along the two galleries, a niche here and there higher up.
+      const gallery = (at > 6 && at < 11.5) || (at > 24 && at < 28.5);
+      const open =
+        (d <= 1 && at > 4 && at < 10) ||
+        (mask[i - 2] === 1 &&
+          mask[i + 2] === 1 &&
+          mask[i - 3 * w] === 1 &&
+          (gallery ? d % 2 === 1 && d > 2 : up % 7 > 1 && up % 7 < 4 && d % 6 === 3));
+      lay(i, x, y, open);
     }
   }
   // Foundations down to the ground.
@@ -264,8 +329,8 @@ export function erect(): void {
 }
 
 /**
- * Takes stock of the palace. It loses stone fast at first and more slowly as it shrinks, and about four tenths
- * of it stay standing for good.
+ * Takes stock of the temple. It loses stone fast at first and more slowly as it shrinks, and about three
+ * quarters of it stay standing for good, so the towers can still be told apart under the green.
  */
 export function survey(): void {
   const { t, aux } = g;
@@ -276,11 +341,11 @@ export function survey(): void {
     stone++;
     if ((aux[i]! & 32) !== 0) holes++;
   }
-  g.wear = Math.max(0, Math.min(1, (stone / site.stone - 0.4) / 0.4));
+  g.wear = Math.max(0, Math.min(1, (stone / site.stone - 0.75) / 0.2));
   g.holes = holes / Math.max(1, stone);
 }
 
-// A cell of the palace that has air beside or above it. -1 if none turned up.
+// A cell of the temple that has air beside or above it. -1 if none turned up.
 function exposed(): number {
   const { w, t, sea } = g;
   for (let k = 0; k < 40; k++) {
@@ -341,8 +406,8 @@ export function hollow(): void {
 }
 
 /**
- * A piece of the palace comes loose. A fifth of it lands as rubble, a few blocks stay whole, the rest is dust.
- * Cracked, overgrown and high places go first.
+ * A piece of the temple comes loose. A fifth of it lands as rubble, a few blocks stay whole, the rest is dust.
+ * Cracked and overgrown places go first.
  */
 export function bite(reach: number): void {
   const { w, h, t, age, aux, green } = g;
@@ -351,7 +416,7 @@ export function bite(reach: number): void {
   for (let k = 0; k < 10; k++) {
     const i = exposed();
     if (i < 0) continue;
-    const s = ((aux[i]! & 64) !== 0 ? 2.5 : 0) + (green[i]! > 0 ? 0.8 : 0) + 1 - ((i / w) | 0) / g.sea + rnd() * 3;
+    const s = ((aux[i]! & 64) !== 0 ? 2.5 : 0) + (green[i]! > 0 ? 0.8 : 0) + rnd() * 3;
     if (s > score) {
       score = s;
       best = i;

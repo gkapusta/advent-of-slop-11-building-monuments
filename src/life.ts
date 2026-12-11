@@ -12,6 +12,7 @@ import {
   g,
   ground,
   hollow,
+  noise,
   phase,
   rnd,
   shed,
@@ -100,7 +101,7 @@ export function settle(): void {
   beasts.length = 0;
   flakes.length = 0;
   debris.length = 0;
-  // An old oak beside the palace, and a few young trees around it.
+  // An old oak beside the temple, and a few young trees around it.
   const ox = site.x0 - 9;
   if (surface(ox) < sea) plant(ox, surface(ox), OAK, 14, 14, VENERABLE * 3);
   for (const [x, hh] of [
@@ -172,12 +173,7 @@ export let fallen = 0;
 
 // Where creeper likes it. It takes the best places first and the rest within a few years.
 function habitat(x: number, y: number): number {
-  return (
-    0.5 +
-    0.28 * Math.sin(x * 0.17 + 1.9 * Math.sin(y * 0.061)) +
-    0.22 * Math.sin(y * 0.21 + 2.3 * Math.sin(x * 0.047) + 1) +
-    ((g.sea - y) / g.sea) * 0.2
-  );
+  return 0.62 * noise(x, y, 16, 1) + 0.38 * noise(x, y, 6, 2) + ((g.sea - y) / g.sea) * 0.2;
 }
 
 // Creeper here has stone to hold on to.
@@ -359,7 +355,7 @@ function dust(): void {
     d.y += d.vy;
     const dx = Math.round(d.x);
     const dy = Math.round(d.y);
-    // It drops down the face of the palace and is gone when it reaches rubble, water or the ground.
+    // It drops down the face of the temple and is gone when it reaches rubble, water or the ground.
     const c = dx >= 0 && dx < w && dy >= 0 && dy < h ? t[dy * w + dx] : SAND;
     if (dy >= site.base || (c !== AIR && c !== STONE)) {
       debris[i] = debris[debris.length - 1]!;
@@ -404,7 +400,7 @@ function fauna(yrs: number): void {
     }
     b.x = nx;
   }
-  // Newcomers turn up wherever something grows, on the rubble up on the palace too.
+  // Newcomers turn up wherever something grows, on the rubble up on the temple too.
   if (g.tick % 45 !== 0) return;
   const kind = (rnd() * 4) | 0;
   if (yrs < FROM[kind]!) return;
@@ -427,14 +423,14 @@ export function step(): void {
   weather(p);
   fauna(yrs);
 
-  // The palace gets one quiet summer. After that cracks, holes and falls come more often, and bigger, with age,
+  // The temple gets one quiet summer. After that cracks, holes and falls come more often, and bigger, with age,
   // and most of all when the frost lets go in spring.
   if (yrs > 0.3) {
     const thaw = p < 0.2 ? 1.7 : 1;
     if (g.tick % 120 === 0) survey();
     if (rnd() < (Math.min(30, 6 + yrs * 1.5) * thaw * g.wear) / YEAR) crack();
     if (g.holes < 0.1 && rnd() < (Math.min(20, 4 + yrs) * thaw) / YEAR) hollow();
-    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * thaw * g.wear) / YEAR) bite(Math.min(4.5, 1 + yrs * 0.3));
+    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * thaw * g.wear) / YEAR) bite(Math.min(3, 0.8 + yrs * 0.15));
   }
   dust();
 

@@ -19,7 +19,7 @@ const yearEl = el<HTMLElement>('#year');
 const soundBtn = el<HTMLButtonElement>('#sound');
 const speedBtns = [...document.querySelectorAll<HTMLButtonElement>('#speed button')];
 
-// Years before the palace itself is old and green enough for a plaque.
+// Years before the temple itself is old and green enough for a plaque.
 const LISTED = 15;
 let cell = 4;
 let speed = 3;
