@@ -34,7 +34,6 @@ export interface Tree {
   y: number; // the ground cell it stands on
   h: number;
   max: number; // as tall as it can be this year
-  cap: number; // as tall as it will ever be
   kind: number;
   seed: number;
   age: number;
@@ -88,9 +87,11 @@ const FEW = [2, 2, 1, 3];
 const MANY = [8, 7, 3, 9];
 
 let occ = new Uint8Array(0);
+// The height of the tallest tree within five columns of each column.
+let canopy = new Float32Array(0);
 
 function plant(x: number, y: number, kind: number, max: number, h: number, age: number): void {
-  trees.push({ x, y, h, max, cap: max * (kind === BUSH ? 1.7 : 2.3), kind, seed: (rnd() * 65536) | 0, age });
+  trees.push({ x, y, h, max, kind, seed: (rnd() * 65536) | 0, age });
 }
 
 /** The first trees, the clouds and the birds. */
@@ -238,17 +239,39 @@ function creep(p: number, yrs: number): void {
 
 function forest(p: number, fury: number): void {
   const { w, h, t, age, green, sea } = g;
-  if (occ.length !== w) occ = new Uint8Array(w);
+  if (occ.length !== w) {
+    occ = new Uint8Array(w);
+    canopy = new Float32Array(w);
+  }
   occ.fill(0);
+  canopy.fill(0);
+  for (const tr of trees) {
+    for (let c = Math.max(0, tr.x - 5); c <= Math.min(w - 1, tr.x + 5); c++) {
+      if (tr.h > canopy[c]!) canopy[c] = tr.h;
+    }
+  }
+  // An oak in the open ends up this tall. The other kinds stay under it.
+  const giant = Math.min(sea * 0.45, w * 0.2);
   for (let i = trees.length - 1; i >= 0; i--) {
     const tr = trees[i]!;
     let under = tr.x >= 0 && tr.x < w && tr.y > 0 && tr.y < h ? t[tr.y * w + tr.x] : AIR;
-    // When the ground sinks a little, the tree goes down with it.
-    for (let k = 0; k < 6 && under === AIR && tr.y < h - 2; k++) {
+    // When the ground sinks, the tree goes down with it.
+    while (under === AIR && tr.y < h - 2) {
       tr.y++;
       under = t[tr.y * w + tr.x];
     }
-    // Buried, or standing in two cells of water, or with the roof gone from under it, a tree is gone.
+    // When rubble or a block lands on its foot, it comes up through it, if that is no more than ten cells.
+    if (t[(tr.y - 1) * w + tr.x] === SAND || t[(tr.y - 1) * w + tr.x] === STONE) {
+      for (let k = 1; k <= 10 && tr.y - k > 1; k++) {
+        const c = t[(tr.y - k) * w + tr.x];
+        if ((c === SAND || c === STONE) && t[(tr.y - k - 1) * w + tr.x] === AIR) {
+          tr.y -= k;
+          under = c;
+          break;
+        }
+      }
+    }
+    // Buried deeper than that, in two cells of water or in the sea, a tree is gone.
     const foot = t[(tr.y - 1) * w + tr.x];
     const drowned = foot === WATER && t[(tr.y - 2) * w + tr.x] === WATER;
     if ((under !== SAND && under !== STONE) || foot === SAND || foot === STONE || drowned) {
@@ -258,8 +281,11 @@ function forest(p: number, fury: number): void {
     }
     tr.age++;
     if (p < 0.6) {
-      // Nothing prunes them: every year a tree may be a cell taller than the last.
-      tr.max = Math.min(tr.cap, tr.max + 0.0012);
+      // Nothing prunes them. A tree that stands in the light may be three cells taller every year. One
+      // that stands under a taller neighbour grows slowly and not as high, and makes the understory.
+      const limit = giant * (tr.kind === BUSH ? 0.1 : tr.kind === BIRCH ? 0.45 : tr.kind === SPRUCE ? 0.8 : 1);
+      const lit = tr.h >= canopy[tr.x]! - 1;
+      if (tr.max < limit * (lit ? 1 : 0.4)) tr.max += lit ? 0.004 : 0.0012;
       tr.h = Math.min(tr.max, tr.h + (tr.max - tr.h) * 0.0025 + 0.003);
     }
     // Roots split the stone they stand on.
@@ -268,7 +294,7 @@ function forest(p: number, fury: number): void {
   }
   // Seeds land in spring and summer: on ground that has been at rest for a while, and on roofs that have gone
   // green or grey. Mostly near other trees.
-  if (p > 0.5 || trees.length >= 350) return;
+  if (p > 0.5 || trees.length >= 420) return;
   for (let k = 0; k < 5; k++) {
     const x = 3 + ((rnd() * (w - 6)) | 0);
     const y = surface(x);

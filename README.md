@@ -10,8 +10,9 @@ The years go by and everything else moves in.
 - Creeper climbs the walls from the ground and lets strands down from the ledges. One kind turns red in autumn
   and drops its leaves, the other is ivy and stays green.
 - Bushes, birches and oaks seed on the roofs and towers, a wood grows around the foot. Nothing prunes the
-  trees, so they get a cell taller every year. The oaks send pale roots down over the walls, and roots crack the
-  stone they stand on.
+  trees, so they never stop growing. Those that stand in the light gain about three cells a year and become
+  giants with flat crowns, buttresses and lianas, green all year. The rest make the understory. The oaks send
+  pale roots down over the walls, and roots crack the stone they stand on.
 - Cracks run through the stone, patches of the face fall in, corners and whole pieces break off. Most of it
   falls as dust, the rest lands as rubble. Grass and flowers grow on the rubble.
 - Rain collects in pools on the roofs. In winter it snows, the pools freeze, the trees are bare.
@@ -21,7 +22,7 @@ The years go by and everything else moves in.
 
 The temple goes at an even pace: it loses about two hundredths of its stone every year, and every second
 spring one of the tallest towers loses its top. After fifty years there is next to nothing left of the building:
-a low hill with flowers, trees and a plaque.
+a low hill with flowers and a plaque, under a jungle that keeps getting taller.
 
 In Poland a _pomnik przyrody_ ("monument of nature") is the legal name for a protected old tree or boulder, marked
 with a small plaque. The oldest tree on the island carries one. After 15 years the temple gets one too.
@@ -52,8 +53,9 @@ The land is a grid of cells: air, stone, loose ground, water, muddy water and be
 - **Creeper** is a layer over the cells. It spreads from grass and from its own edge, mostly upward, where
   there is a wall to hold on to or creeper to hang from. It takes the best places first and all of them by
   year 35.
-- **Trees and animals** are not cells. Trees seed on grass and on old roofs. Animals walk along the ground and
-  turn back at water and at steps higher than two cells.
+- **Trees and animals** are not cells. Trees seed on grass and on old roofs. A tree grows fast while no
+  neighbour within five columns is taller, and slowly otherwise. It goes down with sinking ground and comes up
+  through rubble. Animals walk along the ground and turn back at water and at steps higher than two cells.
 
 ## Sources
 

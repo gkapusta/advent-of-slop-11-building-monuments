@@ -1,6 +1,6 @@
 // One pixel per cell, drawn into an image the size of the grid. The canvas is scaled up by CSS.
 import { AIR, BEDROCK, MUD, SAND, STONE, VEG, WATER, g, ground, noise, phase, site, snowAbove } from './world';
-import { BIRCH, BOAR, BUSH, DEER, FOX, beasts, birds, clouds, debris, flakes, flock, nestOn, storksHome, trees } from './life';
+import { BIRCH, BOAR, BUSH, DEER, FOX, OAK, beasts, birds, clouds, debris, flakes, flock, nestOn, storksHome, trees } from './life';
 
 let img = new ImageData(1, 1);
 let px = new Uint32Array(img.data.buffer);
@@ -556,7 +556,7 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
         const half = ((j * 0.3) | 0) + (j % 3 === 2 ? 1 : 0);
         const y = base - hh + j;
         for (let dx = -half; dx <= half; dx++) {
-          if (snowy && (dx < 0 || j === 0)) put(x + dx, y, 236, 242, 250);
+          if (snowy && (j === 0 || (dx < 0 && j % 3 === 0) || dx === -half)) put(x + dx, y, 236, 242, 250);
           else {
             const s = dx < 0 ? 1.18 : dx === half && half > 0 ? 0.8 : 1;
             put(x + dx, y, 36 * s, 92 * s, 66 * s);
@@ -565,14 +565,22 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
       }
       continue;
     }
-    const dens = foliage(p, tr.seed, tr.kind);
+    // The giants keep their leaves all year, a little darker in the cold.
+    const evergreen = tr.kind === OAK && hh >= 22;
+    const dens = evergreen ? 1 : foliage(p, tr.seed, tr.kind);
+    if (evergreen) {
+      const base = GREENS[tr.seed % 3]!;
+      out[0] = base[0] * (0.72 + 0.28 * warm);
+      out[1] = base[1] * (0.78 + 0.22 * warm);
+      out[2] = base[2] * (0.9 + 0.1 * warm);
+    }
     const cr = out[0]!;
     const cg = out[1]!;
     const cb = out[2]!;
     let q = p + ((tr.seed >> 4) % 16) / 400 - 0.02;
     q -= Math.floor(q);
     // Bushes and some trees flower in spring.
-    const bloom = q > 0.07 && q < 0.17 && (tr.kind === BUSH || tr.seed % 4 === 0);
+    const bloom = !evergreen && q > 0.07 && q < 0.17 && (tr.kind === BUSH || tr.seed % 4 === 0);
     let rx: number;
     let ry: number;
     let cy: number;
@@ -589,14 +597,30 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
         else put(x, base - j, 230, 228, 218);
       }
     } else {
-      rx = Math.max(1, hh * 0.5);
-      ry = Math.max(1, hh * 0.42);
+      // A young oak is round. A giant has a long trunk and a wide, flat crown.
+      const flat = clamp((hh - 14) / 26, 0, 1);
+      rx = Math.max(1, hh * (0.5 - 0.08 * flat));
+      ry = Math.max(1, hh * (0.42 - 0.2 * flat));
       cy = base - hh;
       if (hh >= 5 && t[base * w + x] === STONE) roots(x, base, hh, tr.seed);
       for (let j = 1; j <= hh; j++) put(x, base - j, 92, 64, 42);
-      // Old trees have trunks to match.
+      // Old trees have trunks to match, and the giants stand on buttresses.
       if (hh >= 9) for (let j = 1; j <= (hh >= 16 ? hh - 3 : 3); j++) put(x + 1, base - j, 78, 54, 36);
-      if (hh >= 20) for (let j = 1; j <= 5; j++) put(x - 1, base - j, 84, 58, 38);
+      if (hh >= 20) for (let j = 1; j <= (hh >= 28 ? hh - 3 : 5); j++) put(x - 1, base - j, 84, 58, 38);
+      if (hh >= 28) {
+        for (let j = 1; j <= 4; j++) {
+          const reach = 2 + ((4 - j) >> 1);
+          for (let d = 2; d <= reach; d++) {
+            put(x - d, base - j, 84, 58, 38);
+            put(x + d, base - j, 74, 52, 34);
+          }
+        }
+        // Two limbs carry the crown.
+        for (let d = 2; d < rx * 0.55; d++) {
+          put(x - d, base - Math.round(hh * 0.7 + d * 0.5), 84, 58, 38);
+          put(x + d, base - Math.round(hh * 0.7 + d * 0.5), 74, 52, 34);
+        }
+      }
     }
     if (dens < 1) bare(x, base, hh, tr.kind, snowy);
     const ty = Math.ceil(ry);
@@ -614,9 +638,26 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
             else put(x + dx, cy + dy, 250, 246, 236);
             continue;
           }
-          const s = dy > ry * 0.35 ? 0.74 : dx + dy < -ry * 0.5 ? 1.2 : (hsh >> 16) % 4 === 0 ? 0.9 : 1;
+          if (evergreen && snowy && dy < -ry * 0.45 && (hsh >> 12) % 3 !== 0) {
+            put(x + dx, cy + dy, 236, 242, 250);
+            continue;
+          }
+          let s = dy > ry * 0.35 ? 0.74 : dx + dy < -ry * 0.5 ? 1.2 : (hsh >> 16) % 4 === 0 ? 0.9 : 1;
+          // A big crown is made of clumps.
+          if (hh > 14) s *= 0.8 + 0.4 * noise(x + dx, cy + dy, 4, tr.seed & 15);
           put(x + dx, cy + dy, cr * s, cg * s, cb * s);
         }
+      }
+    }
+    // Lianas hang from the crowns of the giants while they are in leaf.
+    if (tr.kind === OAK && hh >= 22 && dens > 0.3) {
+      const n = 3 + (hh >> 3);
+      for (let k = 0; k < n; k++) {
+        const hsh = hash(tr.seed + k, tr.x);
+        const dx = Math.round(((hsh & 255) / 255 - 0.5) * 1.6 * rx);
+        const y0 = cy + Math.round(ry * Math.sqrt(Math.max(0, 1 - (dx * dx) / (rx * rx))));
+        const len = 3 + ((hsh >> 8) % Math.max(1, (hh * 0.4) | 0));
+        for (let j = 0; j < len && y0 + j < base - 1; j++) put(x + dx, y0 + j, (j & 3) === 3 ? 96 : 44, (j & 3) === 3 ? 150 : 100, 52);
       }
     }
   }
