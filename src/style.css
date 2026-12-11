@@ -1,0 +1,108 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #16345c;
+  color: #fff;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#land {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+header {
+  position: fixed;
+  left: 16px;
+  top: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgb(10 20 50 / 0.55);
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0.02em;
+}
+
+button {
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.8;
+  text-shadow: inherit;
+}
+
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+#hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 24%;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(20px, 3.4vw, 34px);
+  font-style: italic;
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgb(10 20 50 / 0.6);
+  transition: opacity 0.8s;
+}
+
+#hint.gone {
+  opacity: 0;
+}
+
+/* The plaque on the oldest tree. */
+#sign {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  padding: 2px 5px 2px;
+  font: 700 8px/1.1 Verdana, Geneva, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #fff;
+  background: #1f6b3a;
+  border: 1px solid #fff;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+}
+
+@media (max-width: 719px) {
+  /* The badge spans the top of a narrow screen. */
+  header {
+    top: 40px;
+    left: 12px;
+  }
+  h1 {
+    font-size: 18px;
+  }
+}

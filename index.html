@@ -3,11 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <title>Pomnik przyrody</title>
+    <meta
+      name="description"
+      content="Draw a granite monument to nature. Rain, frost and roots take it from there and turn it into a mountain with forests, streams and snow."
+    />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Pomnik przyrody" />
+    <meta
+      property="og:description"
+      content="Draw a granite monument to nature. Rain, frost and roots take it from there and turn it into a mountain with forests, streams and snow."
+    />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -16,7 +22,15 @@
   </head>
   <body>
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
-    <advent-badge day="1" name="Living fishtank"></advent-badge>
-    <main id="app"></main>
+    <advent-badge day="11" name="Building monuments"></advent-badge>
+    <main>
+      <canvas id="land" aria-label="An island with an old oak. Draw on it to lay granite."></canvas>
+      <div id="sign" hidden>pomnik przyrody</div>
+      <header>
+        <h1>Pomnik przyrody</h1>
+        <button id="sound" type="button" aria-pressed="true">sound on</button>
+      </header>
+      <p id="hint">Draw a monument to nature.</p>
+    </main>
   </body>
 </html>
