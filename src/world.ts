@@ -87,6 +87,14 @@ export function years(): number {
 }
 
 /**
+ * For forty years nature takes its time. Then it stops holding back: this goes from 0 at year 40 to 1 at year 85,
+ * and by then there is next to nothing left of the temple.
+ */
+export function rage(): number {
+  return Math.max(0, Math.min(1, (years() - 40) / 45));
+}
+
+/**
  * Snow lies above this share of the height of the sky. It comes down from the top of the tower in late autumn,
  * covers the ground in winter and goes back up in early spring. Above 1 there is none.
  */
@@ -329,8 +337,9 @@ export function erect(): void {
 }
 
 /**
- * Takes stock of the temple. It loses stone fast at first and more slowly as it shrinks, and about three
- * quarters of it stay standing for good, so the towers can still be told apart under the green.
+ * Takes stock of the temple. It loses stone fast at first and more slowly as it shrinks. For forty years about
+ * three quarters of it stay standing, so the towers can still be told apart under the green. After that the
+ * share that may stand comes down to almost nothing.
  */
 export function survey(): void {
   const { t, aux } = g;
@@ -341,7 +350,8 @@ export function survey(): void {
     stone++;
     if ((aux[i]! & 32) !== 0) holes++;
   }
-  g.wear = Math.max(0, Math.min(1, (stone / site.stone - 0.75) / 0.2));
+  const floor = 0.75 - 0.72 * rage();
+  g.wear = Math.max(0, Math.min(1, (stone / site.stone - floor) / 0.2));
   g.holes = holes / Math.max(1, stone);
 }
 
@@ -522,6 +532,8 @@ export function step(): void {
   const p = phase();
   // Frost works on the stone from late autumn to early spring.
   const frost = p > 0.7 || p < 0.12 ? 2 : 1;
+  // In the end even a flat wall does not hold.
+  const face = FACE + rage() * 0.0005;
   if ((tick & 1) === 1) support();
   let fell = 0;
 
@@ -562,7 +574,7 @@ export function step(): void {
         if (a < 65535) age[i] = a + 1;
         if (a < FRESH) continue;
         // A flat wall holds for centuries. Corners, ledges and cracks do not.
-        const chance = (aux[i]! & 64) !== 0 ? CRACKED : n >= 2 ? CORNER * (n - 1) * (n - 1) : FACE;
+        const chance = (aux[i]! & 64) !== 0 ? CRACKED : n >= 2 ? CORNER * (n - 1) * (n - 1) + face : face;
         if (rnd() < chance * (1 + wet) * frost * g.wear) {
           // A fifth of it is left as rubble. The rest is dust.
           if (rnd() < 0.2) t[i] = SAND;

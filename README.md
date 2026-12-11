@@ -19,8 +19,10 @@ The years go by and everything else moves in.
   two of the towers from spring to late summer, while the towers stand.
 - The sun is higher and the days are longer in summer.
 
-After ten years the temple is mostly green. After twenty it is a wood in the shape of a temple. About three
-quarters of the stone are still there underneath, so the towers can still be told apart.
+After ten years the temple is mostly green. After twenty it is a wood in the shape of a temple, and for a while
+it stays that way: about three quarters of the stone are still there underneath. From year 40 nature stops
+holding back. Walls crumble, bigger pieces fall, roots rot the buried stone, and the wood sinks with the ground.
+By about year 90 there is next to nothing left of the building: a low hill with flowers, trees and a plaque.
 
 In Poland a _pomnik przyrody_ ("monument of nature") is the legal name for a protected old tree or boulder, marked
 with a small plaque. The oldest tree on the island carries one. After 15 years the temple gets one too.
@@ -41,9 +43,11 @@ The land is a grid of cells: air, stone, loose ground, water, muddy water and be
 
 - **Stone** holds if it stands on the ground or on stone that holds, or sticks out from it by no more than six
   cells. Flat walls last. Corners, ledges and cracked stone crumble, faster in frost. Now and then a larger piece
-  comes loose: a fifth of it lands as rubble, the rest is dust. The losses slow down as the temple shrinks and
-  stop when three quarters of it are left.
-- **Loose ground** falls and slides like sand. Ground that has been at rest for a few seconds grows grass.
+  comes loose: a fifth of it lands as rubble, the rest is dust. For forty years the losses slow down as the temple
+  shrinks and stop when three quarters of it are left. After that flat walls crumble too, the pieces that fall
+  get bigger, and stone that lies under soil rots away, until almost none is left around year 85.
+- **Loose ground** falls and slides like sand. Ground that has been at rest for a few seconds grows grass, and
+  rubble that has lain for a couple of years is drawn overgrown.
 - **Water** comes from the clouds, runs downhill, takes a grain along now and then, soaks into loose ground and
   stands on stone. The sea at both edges keeps its level.
 - **Creeper** is a layer over the cells. It spreads from grass and from its own edge, mostly upward, where
@@ -66,9 +70,9 @@ The task of the day asked for a monument to someone or something you are gratefu
 monument to nature. The first version asked the visitor to draw a monument that then weathered into a mountain.
 That was hard to understand, so it became a finished building that nature takes over on its own, with seasons and
 a speed control. A second round made the takeover about twice as fast and let it get out of hand. A third swapped
-the building, a palace modelled on one in Warszawa, for the temple. The agent wrote
-the simulation, the drawing and the sounds, and tested long runs of the clock and the controls in headless Chrome
-at desktop and phone sizes. Nobody listened to the sounds before it was published.
+the building, a palace modelled on one in Warszawa, for the temple. A fourth added the years after 40, in which
+the temple goes altogether. The agent wrote the simulation, the drawing and the sounds, and tested long runs of
+the clock and the controls in headless Chrome at desktop and phone sizes. Nobody listened to the sounds before it was published.
 
 ## Development
 

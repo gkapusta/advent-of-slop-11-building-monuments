@@ -473,8 +473,25 @@ export function draw(c: CanvasRenderingContext2D, day: number): void {
           r = 106 + n * 3;
           gr = 78 + n * 2;
           b = 54 + n;
+        } else if (heap && age[i]! > 600 && uw === 0) {
+          // Rubble that has lain for a couple of years is seen from the front, and it is overgrown.
+          const hsh = hash(x, y);
+          if (flowers && hsh % 23 === 0) {
+            r = 244;
+            gr = 214;
+            b = 70;
+          } else if (hsh % 13 === 0) {
+            r = 150 + n * 4;
+            gr = 144 + n * 4;
+            b = 132 + n * 4;
+          } else {
+            const s = 0.7 + ((hsh >> 5) & 3) * 0.09;
+            r = (gr0 + n * 3) * s;
+            gr = (gr1 + n * 4) * s;
+            b = (gr2 + n * 2) * s;
+          }
         } else if (heap) {
-          // Rubble: grey, with a paler block here and there.
+          // Fresh rubble: grey, with a paler block here and there.
           const block = ((aux[i]! >> 4) & 7) === 0;
           r = block ? 190 : 136 + n * 5;
           gr = block ? 184 : 130 + n * 5;

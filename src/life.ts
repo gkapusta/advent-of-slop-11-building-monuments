@@ -14,6 +14,7 @@ import {
   hollow,
   noise,
   phase,
+  rage,
   rnd,
   shed,
   site,
@@ -198,7 +199,7 @@ function creep(p: number, yrs: number): void {
   const { w, t, age, aux, green, sea } = g;
   // It grows from spring to early autumn.
   const vigour = p < 0.25 ? 1 : p < 0.5 ? 0.8 : p < 0.68 ? 0.3 : 0;
-  const cover = Math.min(0.9, 0.3 + yrs * 0.035);
+  const cover = Math.min(0.9, 0.3 + yrs * 0.035) + rage() * 0.3;
   const n = (w * sea) / 40;
   for (let k = 0; k < n; k++) {
     const x = 1 + ((rnd() * (w - 2)) | 0);
@@ -234,13 +235,18 @@ function creep(p: number, yrs: number): void {
   }
 }
 
-function forest(p: number): void {
+function forest(p: number, fury: number): void {
   const { w, h, t, age, green, sea } = g;
   if (occ.length !== w) occ = new Uint8Array(w);
   occ.fill(0);
   for (let i = trees.length - 1; i >= 0; i--) {
     const tr = trees[i]!;
-    const under = tr.x >= 0 && tr.x < w && tr.y > 0 && tr.y < h ? t[tr.y * w + tr.x] : AIR;
+    let under = tr.x >= 0 && tr.x < w && tr.y > 0 && tr.y < h ? t[tr.y * w + tr.x] : AIR;
+    // When the ground sinks a little, the tree goes down with it.
+    for (let k = 0; k < 6 && under === AIR && tr.y < h - 2; k++) {
+      tr.y++;
+      under = t[tr.y * w + tr.x];
+    }
     // Buried, or standing in two cells of water, or with the roof gone from under it, a tree is gone.
     const foot = t[(tr.y - 1) * w + tr.x];
     const drowned = foot === WATER && t[(tr.y - 2) * w + tr.x] === WATER;
@@ -256,7 +262,7 @@ function forest(p: number): void {
       tr.h = Math.min(tr.max, tr.h + (tr.max - tr.h) * 0.0025 + 0.003);
     }
     // Roots split the stone they stand on.
-    if (under === STONE && rnd() < 1.2 / YEAR) crack(tr.y * w + tr.x);
+    if (under === STONE && rnd() < (1.2 + 5 * fury) / YEAR) crack(tr.y * w + tr.x);
     occ[tr.x] = tr.kind === BUSH ? 2 : 1;
   }
   // Seeds land in spring and summer: on ground that has been at rest for a while, and on roofs that have gone
@@ -340,6 +346,25 @@ function weather(p: number): void {
   }
 }
 
+// Roots work on the stone that lies buried. Where it touches soil it rots away from the outside in: a quarter of
+// it is left as soil, the rest is gone, and what lay on top comes down.
+function undermine(fury: number): void {
+  const { w, t, age, aux, green, sea } = g;
+  const n = ((site.x1 - site.x0) * sea * fury) / 60;
+  for (let k = 0; k < n; k++) {
+    const x = site.x0 + ((rnd() * (site.x1 - site.x0 + 1)) | 0);
+    const y = 1 + ((rnd() * (sea + 3)) | 0);
+    const i = y * w + x;
+    if (t[i] !== STONE) continue;
+    if (t[i - 1] !== SAND && t[i + 1] !== SAND && t[i - w] !== SAND && t[i + w] !== SAND) continue;
+    if (rnd() < 0.5) continue;
+    t[i] = rnd() < 0.25 ? SAND : AIR;
+    age[i] = 0;
+    aux[i] = (rnd() * 256) | 0;
+    green[i] = 0;
+  }
+}
+
 // Stone that went to dust is seen falling before it is gone.
 function dust(): void {
   const { w, h, t } = g;
@@ -418,8 +443,9 @@ function fauna(yrs: number): void {
 export function step(): void {
   const p = phase();
   const yrs = years();
+  const fury = rage();
   creep(p, yrs);
-  forest(p);
+  forest(p, fury);
   weather(p);
   fauna(yrs);
 
@@ -428,9 +454,10 @@ export function step(): void {
   if (yrs > 0.3) {
     const thaw = p < 0.2 ? 1.7 : 1;
     if (g.tick % 120 === 0) survey();
-    if (rnd() < (Math.min(30, 6 + yrs * 1.5) * thaw * g.wear) / YEAR) crack();
-    if (g.holes < 0.1 && rnd() < (Math.min(20, 4 + yrs) * thaw) / YEAR) hollow();
-    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * thaw * g.wear) / YEAR) bite(Math.min(3, 0.8 + yrs * 0.15));
+    if (rnd() < (Math.min(30, 6 + yrs * 1.5) * (1 + 3 * fury) * thaw * g.wear) / YEAR) crack();
+    if (g.holes < 0.1 + 0.3 * fury && rnd() < (Math.min(20, 4 + yrs) * (1 + 2 * fury) * thaw) / YEAR) hollow();
+    if (rnd() < (Math.min(9, 2 + yrs * 0.5) * (1 + 3 * fury) * thaw * g.wear) / YEAR) bite(Math.min(3, 0.8 + yrs * 0.15) + 4 * fury);
+    if (fury > 0 && g.wear > 0) undermine(fury);
   }
   dust();
 
